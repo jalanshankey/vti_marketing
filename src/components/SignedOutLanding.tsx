@@ -6,15 +6,21 @@ import type { BrandSettings } from '../shared/branding';
 interface SignedOutLandingProps {
   branding: BrandSettings;
   onSignIn: () => void;
+  onSignOut?: () => void;
+  signedInEmail?: string | null;
   isSigningIn: boolean;
   notice: string | null;
+  buttonLabel?: string;
 }
 
 export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
   branding,
   onSignIn,
+  onSignOut,
+  signedInEmail,
   isSigningIn,
   notice,
+  buttonLabel = 'Sign in with Google',
 }) => {
   return (
     <div className="min-h-screen bg-[var(--brand-canvas)] flex flex-col lg:flex-row">
@@ -141,7 +147,7 @@ export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
                   </svg>
                 </div>
                 <span className="gsi-material-button-contents">
-                  {isSigningIn ? 'Signing in...' : 'Sign in with Google'}
+                  {isSigningIn ? 'Signing in...' : buttonLabel}
                 </span>
               </div>
             </button>
@@ -150,6 +156,21 @@ export const SignedOutLanding: React.FC<SignedOutLandingProps> = ({
           {notice && (
             <div className="mt-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
               {notice}
+            </div>
+          )}
+
+          {onSignOut && (
+            <div className="mt-4 flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span className="truncate">
+                {signedInEmail ? `Signed in as ${signedInEmail}` : 'Firebase session active'}
+              </span>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="font-semibold text-[var(--brand-primary)] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Sign out
+              </button>
             </div>
           )}
 

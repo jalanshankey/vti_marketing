@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import type { User } from 'firebase/auth';
-import { clearAccessToken, googleSignIn, initAuth } from './lib/auth';
+import {
+  getAccessToken,
+  googleSignIn,
+  handleTokenExpired,
+  initAuth,
+  logout,
+  type AuthSnapshot,
+} from './lib/auth';
 import { api } from './lib/api';
 import {
   DEFAULT_BRANDING,
@@ -77,11 +83,12 @@ const WorkspaceRouter: React.FC = () => {
 };
 
 export default function App() {
-  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [needsAuth, setNeedsAuth] = useState(true);
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoggingIn, setIsLoggingIn] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authSnapshot, setAuthSnapshot] = useState<AuthSnapshot>({
+    state: 'INITIALISING',
+    user: null,
+    hasToken: false,
+    error: null,
+  });
   const [branding, setBranding] = useState<BrandSettings>(DEFAULT_BRANDING);
 
   useEffect(() => {
@@ -100,75 +107,64 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = initAuth(
-      (signedInUser) => {
-        setUser(signedInUser);
-        setAuthNotice(null);
-        setNeedsAuth(false);
-        setIsCheckingAuth(false);
-        setIsLoggingIn(false);
-      },
-      () => {
-        setUser(null);
-        setNeedsAuth(true);
-        setIsCheckingAuth(false);
-        setIsLoggingIn(false);
-      },
-      (message) => {
-        setAuthNotice(message);
-      }
-    );
+    const unsubscribe = initAuth((snapshot) => {
+      setAuthSnapshot(snapshot);
+    });
     return unsubscribe;
   }, []);
 
   const handleLogin = async () => {
-    setIsLoggingIn(true);
-    setAuthNotice(null);
     try {
-      const result = await googleSignIn();
-      if (result) {
-        setUser(result.user);
-        setNeedsAuth(false);
-        setIsLoggingIn(false);
-      }
-      // If result is null, the browser is redirecting to Google OAuth and initAuth() completes login on return.
-    } catch (err) {
-      const msg = (err as Error)?.message || '';
-      setAuthNotice(msg || 'Sign-in failed. Please try again.');
-      setIsLoggingIn(false);
+      await googleSignIn();
+      // State updates flow through initAuth listeners for both popup and redirect modes.
+    } catch {
+      // Error state and user-facing message are emitted by auth.ts.
     }
   };
 
-  if (isCheckingAuth) {
+  if (authSnapshot.state === 'INITIALISING' || authSnapshot.state === 'GOOGLE_TOKEN_PENDING') {
     return (
       <div className="min-h-screen bg-[var(--brand-primary)] flex flex-col items-center justify-center gap-4 text-white">
         <BrandLogo branding={branding} size="lg" />
         <div className="w-6 h-6 border-2 border-white/25 border-t-[var(--brand-accent)] rounded-full animate-spin" />
+        <div className="text-xs font-medium text-slate-200">
+          {authSnapshot.state === 'GOOGLE_TOKEN_PENDING'
+            ? 'Authorizing Google Sheets access...'
+            : 'Restoring sign-in session...'}
+        </div>
       </div>
     );
   }
 
-  if (needsAuth || !user) {
+  const activeToken = getAccessToken();
+  if (authSnapshot.state !== 'AUTHENTICATED' || !authSnapshot.user || !activeToken) {
+    const isNeedsTokenOnly = authSnapshot.state === 'FIREBASE_AUTHENTICATED';
+    const notice =
+      authSnapshot.error ||
+      (isNeedsTokenOnly
+        ? 'Your Google account is signed in. Click below to authorize Google Sheets access for this session.'
+        : null);
+
     return (
       <SignedOutLanding
         branding={branding}
         onSignIn={() => void handleLogin()}
-        isSigningIn={isLoggingIn}
-        notice={authNotice}
+        onSignOut={authSnapshot.user ? () => void logout() : undefined}
+        signedInEmail={authSnapshot.user?.email || null}
+        isSigningIn={false}
+        notice={notice}
+        buttonLabel={isNeedsTokenOnly ? 'Reconnect Google Sheets' : 'Sign in with Google'}
       />
     );
   }
 
   return (
     <MisProvider
-      firebaseUser={user}
+      firebaseUser={authSnapshot.user}
       initialBranding={branding}
       onBrandingChange={(b) => setBranding(b)}
       onUnauthorized={() => {
-        clearAccessToken();
-        setUser(null);
-        setNeedsAuth(true);
-        setAuthNotice('Your Google Sheets session expired. Please sign in again.');
+        handleTokenExpired();
       }}
     >
       <WorkspaceRouter />
