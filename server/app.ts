@@ -126,7 +126,7 @@ async function verifyGoogleToken(req: express.Request): Promise<VerifiedCaller> 
     expires_in?: string;
     error_description?: string;
   };
-  let email = (info.email || '').toLowerCase();
+  let email = (info.email || '').trim().toLowerCase();
   let name = email ? email.split('@')[0] : 'VTI User';
 
   if (!email) {
@@ -135,7 +135,7 @@ async function verifyGoogleToken(req: express.Request): Promise<VerifiedCaller> 
     });
     if (uRes.ok) {
       const u = (await uRes.json()) as { email?: string; name?: string };
-      email = (u.email || '').toLowerCase();
+      email = (u.email || '').trim().toLowerCase();
       name = u.name || name;
     }
   } else {
@@ -166,20 +166,45 @@ async function verifyGoogleToken(req: express.Request): Promise<VerifiedCaller> 
   return { accessToken, email, displayName: name };
 }
 
+function normalizeRole(raw: unknown): UserRole {
+  const val = String(raw ?? '').trim().toLowerCase();
+  if (val === 'administrator' || val === 'admin') return 'Administrator';
+  if (val === 'management' || val === 'manager_readonly') return 'Management';
+  if (val === 'sales manager') return 'Sales Manager';
+  if (val === 'sales engineer') return 'Sales Engineer';
+  return 'Viewer';
+}
+
+function isUserActive(raw: unknown): boolean {
+  const val = String(raw ?? '').trim().toUpperCase();
+  return val !== 'N' && val !== 'NO' && val !== 'FALSE' && val !== '0';
+}
+
 function resolveUserRole(
   email: string,
   users: UserAccessRecord[]
 ): { role: UserRole; territories: string; displayName?: string } {
-  const norm = email.toLowerCase();
-  const found = users.find((u) => (u.email || '').toLowerCase() === norm && u.active !== 'N');
-  if (found) {
+  const norm = (email || '').trim().toLowerCase();
+  const matched = users.find((u) => (u.email || '').trim().toLowerCase() === norm);
+
+  // Protect the configured bootstrap Administrator from accidental sheet edits or lockout
+  if (norm && norm === DEFAULT_ADMIN_EMAIL) {
     return {
-      role: found.role || 'Viewer',
-      territories: found.territories || 'Pan-India',
-      displayName: found.displayName,
+      role: 'Administrator',
+      territories: matched?.territories?.trim() || 'Pan-India',
+      displayName: matched?.displayName?.trim() || undefined,
     };
   }
-  if (norm === DEFAULT_ADMIN_EMAIL || users.length === 0) {
+
+  if (matched && isUserActive(matched.active)) {
+    return {
+      role: normalizeRole(matched.role),
+      territories: matched.territories?.trim() || 'Pan-India',
+      displayName: matched.displayName?.trim() || undefined,
+    };
+  }
+
+  if (users.length === 0) {
     return { role: 'Administrator', territories: 'Pan-India' };
   }
   return { role: 'Viewer', territories: 'Assigned' };
