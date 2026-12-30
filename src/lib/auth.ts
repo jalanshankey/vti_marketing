@@ -10,6 +10,9 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const VERIFIED_SAME_ORIGIN_HOSTS = new Set(['vti-marketing.vercel.app']);
+const currentHost =
+  typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
 const useSameOriginProxy =
   String(import.meta.env.VITE_USE_SAME_ORIGIN_AUTH_PROXY || '').toLowerCase() === 'true';
 const rawEnvAuthDomain = (
@@ -18,7 +21,9 @@ const rawEnvAuthDomain = (
 const resolvedAuthDomain =
   useSameOriginProxy && rawEnvAuthDomain
     ? rawEnvAuthDomain.replace(/^https?:\/\//i, '').split('/')[0].trim()
-    : firebaseConfig.authDomain;
+    : VERIFIED_SAME_ORIGIN_HOSTS.has(currentHost)
+      ? currentHost
+      : firebaseConfig.authDomain;
 
 export const ACTIVE_AUTH_DOMAIN = resolvedAuthDomain;
 
