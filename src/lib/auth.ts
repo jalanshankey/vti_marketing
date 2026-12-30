@@ -10,9 +10,12 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const resolvedAuthDomain =
-  (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined)?.trim() ||
-  firebaseConfig.authDomain;
+const rawEnvAuthDomain = (
+  import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined
+)?.trim();
+const resolvedAuthDomain = rawEnvAuthDomain
+  ? rawEnvAuthDomain.replace(/^https?:\/\//i, '').split('/')[0].trim()
+  : firebaseConfig.authDomain;
 
 const app = getApps().length
   ? getApps()[0]
