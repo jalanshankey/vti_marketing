@@ -46,6 +46,7 @@ Both share the same Express backend routes defined in `server/app.ts`.
 | `GOOGLE_SPREADSHEET_ID` | Your VTI Master Google Sheet ID (the long ID in the Sheet URL between `/d/` and `/edit`) | **Yes** (otherwise the sheet resets on cold start) |
 | `VTI_ADMIN_EMAIL` | Your initial Administrator Google email (e.g. `jalan.shankey@gmail.com`) | Recommended |
 | `NODE_ENV` | `production` | Recommended |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Your Vercel hostname without `https://` (e.g. `your-app.vercel.app`) — enables first-party `signInWithRedirect()` through `vercel.json`'s `/__/auth/*` proxy | Recommended for redirect auth |
 
 4. Click **Deploy**. After deployment, copy your production URL (e.g. `https://your-app.vercel.app`).
 
@@ -53,7 +54,7 @@ Both share the same Express backend routes defined in `server/app.ts`.
 
 ## 3. Authorize Your Vercel Domain for Google Sign-In (Required)
 
-If you skip either step below, Google Sign-In will fail with `auth/unauthorized-domain` or an OAuth error.
+If you skip either step below, Google Sign-In will fail with `auth/unauthorized-domain` or redirect back to the sign-in screen without a Google Sheets token.
 
 ### A. Firebase Authentication
 1. Open the [Firebase Console](https://console.firebase.google.com/) and select project `gen-lang-client-0431215848`.
@@ -62,12 +63,13 @@ If you skip either step below, Google Sign-In will fail with `auth/unauthorized-
    - Your Vercel production domain (e.g. `your-app.vercel.app`, without `https://`)
    - Any custom domain you attach in Vercel
 
-### B. Google Cloud OAuth Consent & Origins
+### B. Google Cloud OAuth Consent, Origins & Redirect URI
 1. Open [Google Cloud Console → APIs & Services → Credentials](https://console.cloud.google.com/apis/credentials) for the same project.
 2. Open your **OAuth 2.0 Client ID** (Web application).
 3. Under **Authorized JavaScript origins**, add `https://your-app.vercel.app` (and your custom domain).
-4. Confirm the **Google Sheets API** is enabled under **APIs & Services → Library**.
-5. Share your Master Google Spreadsheet in Google Drive with every authorized employee's Google email (Editor for Sales Engineer/Sales Manager/Admin; Viewer for Viewer/Management).
+4. If you set `VITE_FIREBASE_AUTH_DOMAIN` for first-party redirect auth, also add `https://your-app.vercel.app/__/auth/handler` under **Authorized redirect URIs** (then redeploy Vercel so the Vite env var is baked into the build).
+5. Confirm the **Google Sheets API** is enabled under **APIs & Services → Library**.
+6. Share your Master Google Spreadsheet in Google Drive with every authorized employee's Google email (Editor for Sales Engineer/Sales Manager/Admin; Viewer for Viewer/Management).
 
 ---
 

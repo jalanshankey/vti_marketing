@@ -10,7 +10,16 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
+const resolvedAuthDomain =
+  (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined)?.trim() ||
+  firebaseConfig.authDomain;
+
+const app = getApps().length
+  ? getApps()[0]
+  : initializeApp({
+      ...firebaseConfig,
+      authDomain: resolvedAuthDomain,
+    });
 export const auth = getAuth(app);
 
 export const SCOPES = ['https://www.googleapis.com/auth/spreadsheets'];
@@ -128,6 +137,18 @@ const isInsideIframe = (): boolean => {
   } catch {
     return true;
   }
+};
+
+/**
+ * Third-party storage partitioning in Chrome/Safari causes cross-origin
+ * signInWithRedirect() flows (e.g. *.vercel.app -> *.firebaseapp.com) to drop
+ * the redirect state and return null from getRedirectResult().
+ */
+const isSameOriginAuthDomain = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  const domain = resolvedAuthDomain.toLowerCase().split(':')[0];
+  return host === domain;
 };
 
 const formatAuthError = (err: unknown): string => {
@@ -314,14 +335,22 @@ const reconcileAuthState = (reason: string) => {
   // Separate state transition: Firebase is authenticated, Sheets token is missing
   setState('FIREBASE_AUTHENTICATED', 'Firebase user restored without in-memory Sheets token');
 
-  // Inside cross-origin iframes (e.g. embedded preview), Google blocks redirect login.
-  // Stay in FIREBASE_AUTHENTICATED so the user can authorize cleanly via button click.
+  // Inside cross-origin iframes (embedded preview) or when authDomain differs from the current
+  // host (e.g. *.vercel.app using *.firebaseapp.com), modern browsers partition storage and
+  // redirect auth drops the Google token. Stay at FIREBASE_AUTHENTICATED so one click authorizes cleanly.
   if (isInsideIframe()) {
     console.info('[VTI Auth] Skipping automatic redirect inside iframe; awaiting user click');
     return;
   }
 
-  // Outside iframes, automatically recover a fresh Google Sheets token via signInWithRedirect()
+  if (!isSameOriginAuthDomain()) {
+    console.info(
+      '[VTI Auth] Skipping automatic redirect (cross-origin authDomain; configure VITE_FIREBASE_AUTH_DOMAIN for same-origin redirect)'
+    );
+    return;
+  }
+
+  // When authDomain matches the current host (first-party proxy active), auto-recover via redirect
   void recoverGoogleToken();
 };
 

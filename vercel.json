@@ -3,7 +3,15 @@
   "buildCommand": "npm run build:web",
   "outputDirectory": "dist",
   "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://gen-lang-client-0431215848.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/init.json",
+      "destination": "https://gen-lang-client-0431215848.firebaseapp.com/__/firebase/init.json"
+    },
     { "source": "/api/(.*)", "destination": "/api/index" },
-    { "source": "/((?!api/|assets/|src/assets/|.*\\..*).*)", "destination": "/index.html" }
+    { "source": "/((?!api/|__/|assets/|src/assets/|.*\\..*).*)", "destination": "/index.html" }
   ]
 }
