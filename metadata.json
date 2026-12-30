@@ -1,0 +1,6 @@
+{
+  "name": "VTI – India Market Development & Dealership MIS",
+  "description": "Cloud-based India Market Development, Dealership Network, Project Pipeline, and Sales CRM for Valve Tech Industries with live two-way Google Sheets synchronization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

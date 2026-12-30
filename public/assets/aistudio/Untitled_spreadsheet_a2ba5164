@@ -1,0 +1,17 @@
+VTI | INDIA MARKET & DEALER DEVELOPMENT – MANAGEMENT DASHBOARD,,,
+Live summary linked to the registers in this workbook. Add/update records in the relevant data-entry tabs; summary formulas recalculate in Excel / Google Sheets.,,,
+,,,
+KEY INDICATORS,VALUE,HOW IT IS CALCULATED,
+Project records counted,156,Rows marked Y in sector project registers,
+Indicative project value (₹ Cr),"620,331.35",Sum of counted sector project values,
+Indicative valve potential (₹ Cr),"12,406.63",Workbook assumption-based screening estimate,
+Minimum VTI target (₹ Cr),"1,240.66",Workbook assumption-based target estimate,
+Existing dealer records,5,Dealer Register,
+Dealer prospects,30,Dealer Prospects,
+Appointed / active prospects,0,Dealer Prospects status,
+Planned / completed visits,0,Travel & Visits,
+,,,
+Water,"37,426.25",748.53,74.85
+Oil & Gas,"424,594.28","8,491.89",849.19
+Steel,"183,321.00","3,666.42",366.64
+Power,"620,331.35","12,406.63","1,240.66"
