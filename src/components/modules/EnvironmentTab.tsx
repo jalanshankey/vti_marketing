@@ -3,6 +3,7 @@ import { Check, Copy, Lock, RefreshCw, Server, ShieldAlert } from 'lucide-react'
 import firebaseConfig from '../../../firebase-applet-config.json';
 import { useMis } from '../../context/MisContext';
 import { api, type EnvStatusResponse, type EnvVariableInfo } from '../../lib/api';
+import { ACTIVE_AUTH_DOMAIN } from '../../lib/auth';
 import { formatDateTime } from '../../shared/calculations';
 
 const STATUS_STYLE: Record<EnvVariableInfo['status'], string> = {
@@ -222,7 +223,19 @@ export const EnvironmentTab: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {[
             { label: 'Project ID', value: firebaseConfig.projectId },
-            { label: 'Auth Domain', value: firebaseConfig.authDomain },
+            { label: 'Active Auth Domain', value: ACTIVE_AUTH_DOMAIN },
+            {
+              label: 'VITE_USE_SAME_ORIGIN_AUTH_PROXY',
+              value:
+                String(import.meta.env.VITE_USE_SAME_ORIGIN_AUTH_PROXY || '').toLowerCase() ===
+                'true'
+                  ? 'true (custom proxy enabled)'
+                  : 'false (default firebaseapp.com)',
+            },
+            {
+              label: 'VITE_FIREBASE_AUTH_DOMAIN',
+              value: String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim() || 'Unset',
+            },
             { label: 'Storage Bucket', value: firebaseConfig.storageBucket },
             { label: 'Web API Key', value: firebaseConfig.apiKey ? 'Configured (bundled)' : 'Not set' },
           ].map((item) => (

@@ -10,12 +10,17 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
+const useSameOriginProxy =
+  String(import.meta.env.VITE_USE_SAME_ORIGIN_AUTH_PROXY || '').toLowerCase() === 'true';
 const rawEnvAuthDomain = (
   import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined
 )?.trim();
-const resolvedAuthDomain = rawEnvAuthDomain
-  ? rawEnvAuthDomain.replace(/^https?:\/\//i, '').split('/')[0].trim()
-  : firebaseConfig.authDomain;
+const resolvedAuthDomain =
+  useSameOriginProxy && rawEnvAuthDomain
+    ? rawEnvAuthDomain.replace(/^https?:\/\//i, '').split('/')[0].trim()
+    : firebaseConfig.authDomain;
+
+export const ACTIVE_AUTH_DOMAIN = resolvedAuthDomain;
 
 const app = getApps().length
   ? getApps()[0]
@@ -178,9 +183,10 @@ const formatAuthError = (err: unknown): string => {
       return 'Google Sign-In session could not be verified. Please try signing in again.';
     default: {
       const msg = (err as Error)?.message || '';
+      const suffix = code ? ` (${code})` : '';
       return msg && !/token|secret|credential/i.test(msg)
-        ? msg
-        : 'Google Sign-In could not be completed. Please try again.';
+        ? `${msg}${msg.includes(code) ? '' : suffix}`
+        : `Google Sign-In could not be completed${suffix}. Please try again.`;
     }
   }
 };
