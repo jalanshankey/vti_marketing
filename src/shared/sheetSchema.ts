@@ -1,4 +1,4 @@
-import type { SheetTabName } from './types';
+import type { SheetTabName } from './types.js';
 
 export interface SheetTabSchema {
   tab: SheetTabName;

@@ -3,7 +3,7 @@ import type {
   ProjectRecord,
   VtiDatabase,
   ActivityRecord,
-} from './types';
+} from './types.js';
 
 export interface DerivedAssumptions {
   valveSharePct: number;

@@ -1,4 +1,4 @@
-{
+const rawVtiBase: Record<string, unknown> = {
   "projects": [
     {
       "sector": "Water",
@@ -2853,4 +2853,6 @@
     "asOf": "30 Dec 2026",
     "sourceWorkbook": "VTI_India_Market_Opportunity_MIS_Integrated_Expanded_30Dec2026.xlsx"
   }
-}
+};
+
+export default rawVtiBase;

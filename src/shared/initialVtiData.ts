@@ -1,4 +1,4 @@
-import rawBase from './rawVtiBase.json';
+import rawBase from './rawVtiBase.js';
 import type {
   VtiDatabase,
   DealerRecord,
@@ -8,7 +8,7 @@ import type {
   MasterDataRecord,
   AssumptionRecord,
   UserAccessRecord,
-} from './types';
+} from './types.js';
 
 interface RawProject {
   sector: string;

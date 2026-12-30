@@ -5,8 +5,8 @@ import {
   SUMMARY_TAB_NAME,
   recordToSheetRow,
   sheetRowToRecord,
-} from '../src/shared/sheetSchema';
-import type { SheetTabName, VtiDatabase } from '../src/shared/types';
+} from '../src/shared/sheetSchema.js';
+import type { SheetTabName, VtiDatabase } from '../src/shared/types.js';
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 

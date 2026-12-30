@@ -6,21 +6,21 @@ import {
   ALL_SHEET_TABS,
   SHEET_SCHEMAS,
   generateNextId,
-} from '../src/shared/sheetSchema';
-import { buildInitialVtiDatabase } from '../src/shared/initialVtiData';
+} from '../src/shared/sheetSchema.js';
+import { buildInitialVtiDatabase } from '../src/shared/initialVtiData.js';
 import {
   DEFAULT_BRANDING,
   isValidHexColor,
   isValidLogoUrl,
   sanitizeBrandingInput,
   type BrandSettings,
-} from '../src/shared/branding';
+} from '../src/shared/branding.js';
 import {
   ROLE_PERMISSIONS,
   type SheetTabName,
   type UserAccessRecord,
   type UserRole,
-} from '../src/shared/types';
+} from '../src/shared/types.js';
 import {
   SheetsApiError,
   appendSheetRow,
@@ -33,12 +33,12 @@ import {
   readAllTabs,
   readTabRowsWithRowNumbers,
   updateSheetRow,
-} from './sheetsClient';
+} from './sheetsClient.js';
 
 const CONFIG_FILE = path.resolve(process.cwd(), '.vti-config.json');
 const DEFAULT_ADMIN_EMAIL = (
   process.env.VTI_ADMIN_EMAIL || 'jalan.shankey@gmail.com'
-).toLowerCase();
+).trim().toLowerCase();
 
 interface PersistedConfig {
   spreadsheetId: string | null;

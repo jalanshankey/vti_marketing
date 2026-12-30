@@ -6,8 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
-import { createApiApp } from './server/app';
-import type { OnlineUser, UserRole } from './src/shared/types';
+import { createApiApp } from './server/app.js';
+import type { OnlineUser, UserRole } from './src/shared/types.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
