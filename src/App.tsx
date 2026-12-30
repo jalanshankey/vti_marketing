@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { googleSignIn, initAuth } from './lib/auth';
+import { clearAccessToken, googleSignIn, initAuth } from './lib/auth';
 import { api } from './lib/api';
 import {
   DEFAULT_BRANDING,
@@ -103,13 +103,19 @@ export default function App() {
     const unsubscribe = initAuth(
       (signedInUser) => {
         setUser(signedInUser);
+        setAuthNotice(null);
         setNeedsAuth(false);
         setIsCheckingAuth(false);
+        setIsLoggingIn(false);
       },
       () => {
         setUser(null);
         setNeedsAuth(true);
         setIsCheckingAuth(false);
+        setIsLoggingIn(false);
+      },
+      (message) => {
+        setAuthNotice(message);
       }
     );
     return unsubscribe;
@@ -119,17 +125,11 @@ export default function App() {
     setIsLoggingIn(true);
     setAuthNotice(null);
     try {
-      const result = await googleSignIn();
-      setUser(result.user);
-      setNeedsAuth(false);
+      await googleSignIn();
+      // Browser redirects to Google OAuth; result is handled by initAuth() upon return.
     } catch (err) {
       const msg = (err as Error)?.message || '';
-      setAuthNotice(
-        msg.includes('popup')
-          ? 'Sign-in popup was closed or blocked. Please allow pop-ups and try again.'
-          : msg || 'Sign-in failed. Please try again.'
-      );
-    } finally {
+      setAuthNotice(msg || 'Sign-in failed. Please try again.');
       setIsLoggingIn(false);
     }
   };
@@ -160,6 +160,8 @@ export default function App() {
       initialBranding={branding}
       onBrandingChange={(b) => setBranding(b)}
       onUnauthorized={() => {
+        clearAccessToken();
+        setUser(null);
         setNeedsAuth(true);
         setAuthNotice('Your Google Sheets session expired. Please sign in again.');
       }}
