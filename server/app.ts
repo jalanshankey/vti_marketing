@@ -369,6 +369,151 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
     }
   });
 
+  // Administrator-only allowlisted environment variable viewer (secrets are strictly masked)
+  app.get('/api/admin/env', async (req, res) => {
+    try {
+      const caller = await verifyGoogleToken(req);
+
+      let isAdmin = caller.email.toLowerCase() === DEFAULT_ADMIN_EMAIL;
+      if (appConfig.spreadsheetId) {
+        try {
+          const usersRows = await readTabRowsWithRowNumbers(
+            appConfig.spreadsheetId,
+            'Users',
+            caller.accessToken
+          );
+          const roleInfo = resolveUserRole(
+            caller.email,
+            usersRows.map((x) => x.record as unknown as UserAccessRecord)
+          );
+          isAdmin = ROLE_PERMISSIONS[roleInfo.role].canEditConfig;
+        } catch (err) {
+          if (err instanceof SheetsApiError && err.status === 401) throw err;
+          isAdmin = caller.email.toLowerCase() === DEFAULT_ADMIN_EMAIL;
+        }
+      }
+
+      if (!isAdmin) {
+        res.status(403).json({
+          error: 'Only Administrators are permitted to view environment variables.',
+        });
+        return;
+      }
+
+      const rawSheetEnv = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
+      const rawAdminEmail = (process.env.VTI_ADMIN_EMAIL || '').trim();
+      const rawNodeEnv = (process.env.NODE_ENV || '').trim();
+      const rawAppUrl = (process.env.APP_URL || '').trim();
+      const rawPort = (process.env.PORT || '').trim();
+      const rawVercel = (process.env.VERCEL || '').trim();
+      const rawVercelEnv = (process.env.VERCEL_ENV || '').trim();
+      const rawVercelUrl = (process.env.VERCEL_URL || '').trim();
+      const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY || '').trim());
+
+      const variables = [
+        {
+          key: 'GOOGLE_SPREADSHEET_ID',
+          value: rawSheetEnv || appConfig.spreadsheetId || '',
+          status: rawSheetEnv ? 'Set' : appConfig.spreadsheetId ? 'Config' : 'Missing',
+          source: rawSheetEnv
+            ? 'process.env'
+            : appConfig.spreadsheetId
+              ? '.vti-config.json'
+              : 'Not configured',
+          secret: false,
+          requiredOnVercel: true,
+          description:
+            'Default Master Google Spreadsheet ID. Required as a Vercel Environment Variable because serverless disks are ephemeral.',
+        },
+        {
+          key: 'VTI_ADMIN_EMAIL',
+          value: rawAdminEmail || DEFAULT_ADMIN_EMAIL,
+          status: rawAdminEmail ? 'Set' : 'Default',
+          source: rawAdminEmail ? 'process.env' : 'Built-in fallback',
+          secret: false,
+          requiredOnVercel: true,
+          description:
+            'Initial Administrator Google email used to bootstrap full permissions before or alongside the Users sheet tab.',
+        },
+        {
+          key: 'NODE_ENV',
+          value: rawNodeEnv || 'development',
+          status: rawNodeEnv ? 'Set' : 'Default',
+          source: rawNodeEnv ? 'process.env' : 'Runtime default',
+          secret: false,
+          requiredOnVercel: true,
+          description:
+            'Controls production static serving vs. development mode (set to "production" on Vercel and Node hosts).',
+        },
+        {
+          key: 'APP_URL',
+          value: rawAppUrl || '',
+          status: rawAppUrl ? 'Set' : 'Unset',
+          source: rawAppUrl ? 'process.env' : 'Optional',
+          secret: false,
+          requiredOnVercel: false,
+          description:
+            'Public base URL where the app is hosted (for example, https://your-app.vercel.app).',
+        },
+        {
+          key: 'PORT',
+          value: rawPort || '3000',
+          status: rawPort ? 'Set' : 'Default',
+          source: rawPort ? 'process.env' : 'Built-in default',
+          secret: false,
+          requiredOnVercel: false,
+          description: 'HTTP port for Node.js / Cloud Run servers (ignored by Vercel serverless).',
+        },
+        {
+          key: 'VERCEL',
+          value: rawVercel || '',
+          status: rawVercel ? 'Set' : 'Unset',
+          source: rawVercel ? 'Vercel runtime' : 'Not running on Vercel',
+          secret: false,
+          requiredOnVercel: false,
+          description: 'Automatically injected by Vercel to enable serverless read-only config behavior.',
+        },
+        {
+          key: 'VERCEL_ENV',
+          value: rawVercelEnv || '',
+          status: rawVercelEnv ? 'Set' : 'Unset',
+          source: rawVercelEnv ? 'Vercel runtime' : 'Not running on Vercel',
+          secret: false,
+          requiredOnVercel: false,
+          description: 'Deployment stage injected by Vercel (production, preview, or development).',
+        },
+        {
+          key: 'VERCEL_URL',
+          value: rawVercelUrl || '',
+          status: rawVercelUrl ? 'Set' : 'Unset',
+          source: rawVercelUrl ? 'Vercel runtime' : 'Not running on Vercel',
+          secret: false,
+          requiredOnVercel: false,
+          description: 'Automatically assigned deployment hostname on Vercel.',
+        },
+        {
+          key: 'GEMINI_API_KEY',
+          value: hasGeminiKey ? '••••••••••••' : '',
+          status: hasGeminiKey ? 'Set' : 'Unset',
+          source: hasGeminiKey ? 'Server secret (masked)' : 'Optional / Not set',
+          secret: true,
+          requiredOnVercel: false,
+          description:
+            'Optional server-side API key. Raw secret values are never exposed to the browser.',
+        },
+      ];
+
+      res.json({
+        runtime: rawVercel ? 'vercel' : 'node',
+        checkedAt: new Date().toISOString(),
+        variables,
+      });
+    } catch (err) {
+      const status = err instanceof SheetsApiError ? err.status : 500;
+      res.status(status).json({ error: (err as Error).message });
+    }
+  });
+
   app.post('/api/config/connect', async (req, res) => {
     try {
       const caller = await verifyGoogleToken(req);

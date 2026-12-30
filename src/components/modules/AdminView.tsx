@@ -4,6 +4,7 @@ import { useMis } from '../../context/MisContext';
 import { formatDateTime } from '../../shared/calculations';
 import { CrudModuleView, type FieldDef } from '../CrudModuleView';
 import { BrandingTab } from './BrandingTab';
+import { EnvironmentTab } from './EnvironmentTab';
 import type {
   AssumptionRecord,
   MasterDataRecord,
@@ -11,7 +12,15 @@ import type {
   UserRole,
 } from '../../shared/types';
 
-type AdminTab = 'connection' | 'branding' | 'assumptions' | 'master' | 'users' | 'audit' | 'docs';
+type AdminTab =
+  | 'connection'
+  | 'branding'
+  | 'assumptions'
+  | 'master'
+  | 'users'
+  | 'audit'
+  | 'env'
+  | 'docs';
 
 const ROLE_OPTIONS: UserRole[] = [
   'Administrator',
@@ -42,6 +51,7 @@ export const AdminView: React.FC = () => {
     { id: 'master', label: 'Master Data' },
     { id: 'users', label: 'Users & Roles' },
     { id: 'audit', label: 'Audit Log' },
+    ...(permissions.canEditConfig ? [{ id: 'env' as AdminTab, label: 'Environment' }] : []),
     { id: 'docs', label: 'Setup Guide' },
   ];
 
@@ -141,6 +151,8 @@ export const AdminView: React.FC = () => {
       </div>
 
       {activeTab === 'branding' && <BrandingTab />}
+
+      {activeTab === 'env' && <EnvironmentTab />}
 
       {activeTab === 'connection' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

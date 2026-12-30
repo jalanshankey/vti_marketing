@@ -147,4 +147,25 @@ export const api = {
       body: JSON.stringify(changes),
     });
   },
+
+  getEnvStatus(): Promise<EnvStatusResponse> {
+    return apiFetch<EnvStatusResponse>('/api/admin/env');
+  },
 };
+
+export interface EnvVariableInfo {
+  key: string;
+  value: string;
+  status: 'Set' | 'Config' | 'Default' | 'Unset' | 'Missing';
+  source: string;
+  secret: boolean;
+  requiredOnVercel: boolean;
+  description: string;
+}
+
+export interface EnvStatusResponse {
+  runtime: 'vercel' | 'node';
+  checkedAt: string;
+  variables: EnvVariableInfo[];
+}
+
