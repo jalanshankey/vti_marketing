@@ -36,9 +36,12 @@ import {
 } from './sheetsClient.js';
 
 const CONFIG_FILE = path.resolve(process.cwd(), '.vti-config.json');
-const DEFAULT_ADMIN_EMAIL = (
-  process.env.VTI_ADMIN_EMAIL || 'jalan.shankey@gmail.com'
-).trim().toLowerCase();
+const FALLBACK_ADMIN_EMAIL = 'jalan.shankey@gmail.com';
+const isValidEmailAddress = (val: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val);
+const rawConfiguredAdminEmail = (process.env.VTI_ADMIN_EMAIL || '').trim().toLowerCase();
+const DEFAULT_ADMIN_EMAIL = isValidEmailAddress(rawConfiguredAdminEmail)
+  ? rawConfiguredAdminEmail
+  : FALLBACK_ADMIN_EMAIL;
 
 interface PersistedConfig {
   spreadsheetId: string | null;
@@ -49,13 +52,15 @@ interface PersistedConfig {
 }
 
 function loadConfig(): PersistedConfig {
+  const envSheetId = extractSpreadsheetId(process.env.GOOGLE_SPREADSHEET_ID || '');
   try {
     if (fs.existsSync(CONFIG_FILE)) {
       const parsed = JSON.parse(
         fs.readFileSync(CONFIG_FILE, 'utf8')
       ) as Partial<PersistedConfig>;
+      const fileSheetId = extractSpreadsheetId(parsed.spreadsheetId || '');
       return {
-        spreadsheetId: parsed.spreadsheetId || process.env.GOOGLE_SPREADSHEET_ID || null,
+        spreadsheetId: fileSheetId || envSheetId || null,
         spreadsheetTitle: parsed.spreadsheetTitle || null,
         spreadsheetUrl: parsed.spreadsheetUrl || null,
         branding: sanitizeBrandingInput(parsed.branding || DEFAULT_BRANDING),
@@ -66,7 +71,7 @@ function loadConfig(): PersistedConfig {
     // ignore corrupt or inaccessible config file
   }
   return {
-    spreadsheetId: process.env.GOOGLE_SPREADSHEET_ID || null,
+    spreadsheetId: envSheetId || null,
     spreadsheetTitle: null,
     spreadsheetUrl: null,
     branding: { ...DEFAULT_BRANDING },
@@ -426,6 +431,7 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
       }
 
       const rawSheetEnv = (process.env.GOOGLE_SPREADSHEET_ID || '').trim();
+      const extractedEnvSheetId = extractSpreadsheetId(rawSheetEnv);
       const rawAdminEmail = (process.env.VTI_ADMIN_EMAIL || '').trim();
       const rawNodeEnv = (process.env.NODE_ENV || '').trim();
       const rawAppUrl = (process.env.APP_URL || '').trim();
@@ -438,13 +444,23 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
       const variables = [
         {
           key: 'GOOGLE_SPREADSHEET_ID',
-          value: rawSheetEnv || appConfig.spreadsheetId || '',
-          status: rawSheetEnv ? 'Set' : appConfig.spreadsheetId ? 'Config' : 'Missing',
-          source: rawSheetEnv
-            ? 'process.env'
-            : appConfig.spreadsheetId
-              ? '.vti-config.json'
-              : 'Not configured',
+          value: extractedEnvSheetId || appConfig.spreadsheetId || '',
+          status: extractedEnvSheetId
+            ? 'Set'
+            : rawSheetEnv
+              ? 'Missing'
+              : appConfig.spreadsheetId
+                ? 'Config'
+                : 'Missing',
+          source: extractedEnvSheetId
+            ? extractedEnvSheetId !== rawSheetEnv
+              ? 'process.env (extracted from URL)'
+              : 'process.env'
+            : rawSheetEnv
+              ? 'Invalid env value (ignored)'
+              : appConfig.spreadsheetId
+                ? '.vti-config.json'
+                : 'Not configured',
           secret: false,
           requiredOnVercel: true,
           description:
@@ -452,9 +468,19 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
         },
         {
           key: 'VTI_ADMIN_EMAIL',
-          value: rawAdminEmail || DEFAULT_ADMIN_EMAIL,
-          status: rawAdminEmail ? 'Set' : 'Default',
-          source: rawAdminEmail ? 'process.env' : 'Built-in fallback',
+          value: isValidEmailAddress(rawAdminEmail.toLowerCase())
+            ? rawAdminEmail
+            : DEFAULT_ADMIN_EMAIL,
+          status: !rawAdminEmail
+            ? 'Default'
+            : isValidEmailAddress(rawAdminEmail.toLowerCase())
+              ? 'Set'
+              : 'Missing',
+          source: !rawAdminEmail
+            ? 'Built-in fallback'
+            : isValidEmailAddress(rawAdminEmail.toLowerCase())
+              ? 'process.env'
+              : 'Invalid env value (fallback active)',
           secret: false,
           requiredOnVercel: true,
           description:
