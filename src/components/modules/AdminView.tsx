@@ -411,9 +411,27 @@ export const AdminView: React.FC = () => {
             </p>
           </section>
           <section>
-            <h3 className="text-base font-bold text-[#0B1D34]">4. Environment Variables &amp; Deployment</h3>
-            <p className="mt-2 text-xs sm:text-sm">
-              Set optional <code>GOOGLE_SPREADSHEET_ID</code> and <code>VTI_ADMIN_EMAIL</code> environment variables on Cloud Run or your Node.js host. Build with <code>npm run build</code> and start with <code>npm start</code> (serves both the API/WebSocket server and compiled React app on port 3000).
+            <h3 className="text-base font-bold text-[var(--brand-primary)]">4. GitHub &amp; Vercel Deployment</h3>
+            <ol className="list-decimal pl-5 mt-2 space-y-1.5 text-xs sm:text-sm">
+              <li>
+                Push the repository to GitHub (the <code>.gitignore</code> excludes <code>.env*</code>, <code>.vti-config.json</code>, and <code>node_modules/</code>).
+              </li>
+              <li>
+                Import the GitHub repo into Vercel. The included <code>vercel.json</code> runs <code>npm run build:web</code>, serves <code>dist/</code>, and routes <code>/api/*</code> to the serverless entry at <code>api/index.ts</code>.
+              </li>
+              <li>
+                In <strong>Vercel → Project Settings → Environment Variables</strong>, add:
+                <code>GOOGLE_SPREADSHEET_ID</code> (your Master Sheet ID), <code>VTI_ADMIN_EMAIL</code> (bootstrap admin Google email), and <code>NODE_ENV=production</code>.
+              </li>
+              <li>
+                Add your <code>*.vercel.app</code> URL (and any custom domain) to <strong>Firebase Console → Authentication → Settings → Authorized domains</strong> and to your <strong>Google Cloud OAuth 2.0 Client ID → Authorized JavaScript origins</strong> to prevent Google Sign-In errors.
+              </li>
+              <li>
+                On Vercel serverless, live updates run via automatic 20-second Google Sheets polling (persistent WebSockets and disk writes to <code>.vti-config.json</code> are used on Node.js / Cloud Run hosts with <code>npm run build</code> and <code>npm start</code>).
+              </li>
+            </ol>
+            <p className="mt-2 text-xs text-slate-500">
+              See <code>GITHUB_VERCEL_SETUP.md</code> in the repository root for the full step-by-step checklist.
             </p>
           </section>
         </div>

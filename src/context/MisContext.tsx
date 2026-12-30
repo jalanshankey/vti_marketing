@@ -249,18 +249,28 @@ export const MisProvider: React.FC<{
     return () => window.clearInterval(interval);
   }, [needsSheetSetup, syncNow]);
 
-  // Real WebSocket connection for instant multi-user updates & presence
+  // Real WebSocket connection for instant multi-user updates & presence (Node/Cloud Run).
+  // Automatically falls back to the 20s polling sync above on serverless hosts (e.g. Vercel).
   useEffect(() => {
     let closed = false;
     let reconnectTimer: number | undefined;
+    let consecutiveFailures = 0;
+    let everOpened = false;
 
     const connect = () => {
       if (closed) return;
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      let ws: WebSocket;
+      try {
+        ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+      } catch {
+        return;
+      }
       wsRef.current = ws;
 
       ws.onopen = () => {
+        everOpened = true;
+        consecutiveFailures = 0;
         ws.send(
           JSON.stringify({
             type: 'register',
@@ -343,9 +353,11 @@ export const MisProvider: React.FC<{
       };
 
       ws.onclose = () => {
-        if (!closed) {
-          reconnectTimer = window.setTimeout(connect, 3000);
-        }
+        if (closed) return;
+        consecutiveFailures += 1;
+        // On serverless hosts (Vercel), /ws upgrades fail; stop retrying after 2 attempts
+        if (!everOpened && consecutiveFailures >= 2) return;
+        reconnectTimer = window.setTimeout(connect, 3000);
       };
     };
 

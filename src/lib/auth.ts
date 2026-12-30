@@ -2,6 +2,7 @@ import { initializeApp, getApps } from 'firebase/app';
 import {
   getAuth,
   getRedirectResult,
+  signInWithPopup,
   signInWithRedirect,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -29,22 +30,37 @@ let redirectSettled = false;
 let redirectErrorMessage: string | null = null;
 let redirectCheckPromise: Promise<void> | null = null;
 
+const isInsideIframe = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+};
+
 const formatAuthError = (err: unknown): string => {
   const code = (err as { code?: string })?.code || '';
   switch (code) {
     case 'auth/unauthorized-domain':
-      return 'This domain is not authorized for Google Sign-In. Please verify it in Firebase Authentication settings.';
+      return 'This domain is not authorized for Google Sign-In. Please add it under Firebase Authentication → Authorized domains.';
+    case 'auth/popup-blocked':
+      return 'The Google Sign-In popup was blocked by your browser. Please allow pop-ups for this site or open it in a new tab and try again.';
+    case 'auth/popup-closed-by-user':
+      return 'The sign-in window was closed before completing login. Please try again.';
+    case 'auth/cancelled-popup-request':
+    case 'auth/user-cancelled':
+      return 'Sign-in was cancelled. Please try again.';
     case 'auth/network-request-failed':
       return 'Network error during Google Sign-In. Please check your connection and try again.';
     case 'auth/web-storage-unsupported':
-      return 'Browser storage is required to complete the Google Sign-In redirect. Please enable cookies and try again.';
-    case 'auth/user-cancelled':
-    case 'auth/cancelled-popup-request':
-      return 'Sign-in was cancelled. Please try again.';
+      return 'Browser storage is required for Google Sign-In. Please allow cookies/storage and try again.';
+    case 'auth/operation-not-allowed':
+      return 'Google Sign-In is not enabled for this Firebase project.';
     case 'auth/missing-initial-state':
     case 'auth/argument-error':
     case 'auth/internal-error':
-      return 'Your sign-in session expired during redirect. Please try signing in again.';
+      return 'Google Sign-In session could not be verified. Please try signing in again.';
     default: {
       const msg = (err as Error)?.message || '';
       return msg && !/token|secret|credential/i.test(msg)
@@ -73,11 +89,14 @@ const ensureRedirectResultChecked = (): Promise<void> => {
           }
         }
       } catch (err) {
-        cachedAccessToken = null;
-        redirectErrorMessage = formatAuthError(err);
+        const code = (err as { code?: string })?.code || '';
+        // Ignore storage-unsupported noise when no redirect sign-in occurred (common in iframes)
+        if (code !== 'auth/web-storage-unsupported') {
+          cachedAccessToken = null;
+          redirectErrorMessage = formatAuthError(err);
+        }
       } finally {
         redirectSettled = true;
-        isSigningIn = false;
       }
     })();
   }
@@ -128,12 +147,52 @@ export const initAuth = (
   };
 };
 
-export const googleSignIn = async (): Promise<void> => {
+export const googleSignIn = async (): Promise<{ user: User; accessToken: string } | null> => {
   isSigningIn = true;
   redirectErrorMessage = null;
+
+  const canUsePopup =
+    typeof window !== 'undefined' && typeof window.open === 'function';
+
+  if (!canUsePopup) {
+    try {
+      await signInWithRedirect(auth, provider);
+      return null;
+    } catch (err) {
+      isSigningIn = false;
+      throw new Error(formatAuthError(err));
+    }
+  }
+
   try {
-    await signInWithRedirect(auth, provider);
+    const result = await signInWithPopup(auth, provider);
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential?.accessToken) {
+      throw new Error('Could not obtain a Google Sheets access token. Please try again.');
+    }
+    cachedAccessToken = credential.accessToken;
+    currentFirebaseUser = result.user;
+    isSigningIn = false;
+    return { user: result.user, accessToken: cachedAccessToken };
   } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    const rawMsg = (err as Error)?.message || '';
+    const windowOpenUnavailable = /window\.open is not a function/i.test(rawMsg);
+    const shouldFallbackToRedirect =
+      windowOpenUnavailable ||
+      code === 'auth/operation-not-supported-in-this-environment' ||
+      (code === 'auth/popup-blocked' && !isInsideIframe());
+
+    if (shouldFallbackToRedirect) {
+      try {
+        await signInWithRedirect(auth, provider);
+        return null;
+      } catch (redirectErr) {
+        isSigningIn = false;
+        throw new Error(formatAuthError(redirectErr));
+      }
+    }
+
     isSigningIn = false;
     throw new Error(formatAuthError(err));
   }

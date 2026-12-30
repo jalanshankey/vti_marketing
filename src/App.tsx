@@ -125,8 +125,13 @@ export default function App() {
     setIsLoggingIn(true);
     setAuthNotice(null);
     try {
-      await googleSignIn();
-      // Browser redirects to Google OAuth; result is handled by initAuth() upon return.
+      const result = await googleSignIn();
+      if (result) {
+        setUser(result.user);
+        setNeedsAuth(false);
+        setIsLoggingIn(false);
+      }
+      // If result is null, the browser is redirecting to Google OAuth and initAuth() completes login on return.
     } catch (err) {
       const msg = (err as Error)?.message || '';
       setAuthNotice(msg || 'Sign-in failed. Please try again.');
