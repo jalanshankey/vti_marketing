@@ -24,6 +24,7 @@ export type SheetTabName =
 
 export type AppRoute =
   | 'dashboard'
+  | 'pipeline'
   | 'dealers'
   | 'prospects'
   | 'projects'
@@ -34,6 +35,8 @@ export type AppRoute =
   | 'visit_reports'
   | 'activities'
   | 'network_map'
+  | 'intro_mail'
+  | 'company_profile'
   | 'reports'
   | 'admin';
 

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Mail, MessageCircle, UserPlus } from 'lucide-react';
 import { useMis } from '../../context/MisContext';
 import {
   calcProjectOpportunities,
@@ -6,7 +7,9 @@ import {
   getAssumptions,
   isProjectCounted,
 } from '../../shared/calculations';
+import { sanitizePhoneForWhatsApp } from '../../shared/vtiCompanyProfile';
 import { CrudModuleView, type FieldDef } from '../CrudModuleView';
+import type { IntroMailPrefill } from '../IntroMailComposer';
 import type {
   DealerRecord,
   ProjectRecord,
@@ -14,7 +17,9 @@ import type {
   StrategicAccountRecord,
 } from '../../shared/types';
 
-export const DealersModule: React.FC = () => {
+export const DealersModule: React.FC<{
+  onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
+}> = ({ onOpenIntroMail }) => {
   const { db, getMasterList } = useMis();
   const states = getMasterList('State');
   const statuses = getMasterList('Dealer Status', ['Existing dealer', 'Appointed', 'Active', 'Inactive']);
@@ -61,6 +66,63 @@ export const DealersModule: React.FC = () => {
       recordLabel={(r) => r.companyName}
       searchKeys={(r) =>
         [r.id, r.companyName, r.city, r.state, r.territory, r.contactPerson, r.relationshipOwner].join(' ')
+      }
+      extraRowActions={(r) => {
+        const wa = sanitizePhoneForWhatsApp(r.mobile);
+        return (
+          <>
+            {onOpenIntroMail && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenIntroMail({
+                    to: r.email || '',
+                    recipientName: r.contactPerson || 'Sir/Madam',
+                    companyName: r.companyName,
+                    entityType: 'Dealer',
+                    templateId: 'dealership_invite',
+                  })
+                }
+                className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
+                title="Send introduction mail"
+              >
+                <Mail className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {wa && (
+              <a
+                href={`https://wa.me/${wa}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded text-emerald-700 hover:bg-emerald-50"
+                title="Message on WhatsApp"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </>
+        );
+      }}
+      extraDetailActions={(r, close) =>
+        onOpenIntroMail ? (
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onOpenIntroMail({
+                to: r.email || '',
+                recipientName: r.contactPerson || 'Sir/Madam',
+                companyName: r.companyName,
+                entityType: 'Dealer',
+                templateId: 'dealership_invite',
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Intro Mail
+          </button>
+        ) : null
       }
       topSlot={
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -118,9 +180,88 @@ export const DealersModule: React.FC = () => {
   );
 };
 
-export const ProspectsModule: React.FC = () => {
-  const { db, getMasterList } = useMis();
+export const ProspectsModule: React.FC<{
+  onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
+}> = ({ onOpenIntroMail }) => {
+  const {
+    db,
+    permissions,
+    userProfile,
+    getMasterList,
+    createRecord,
+    updateRecord,
+    requestConfirm,
+    notify,
+  } = useMis();
   const states = getMasterList('State');
+
+  const handleConvertToDealer = (prospect: ProspectRecord, afterClose?: () => void) => {
+    if (!permissions.canCreate || !permissions.canEdit) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    requestConfirm({
+      title: `Convert "${prospect.companyName}" to Dealer?`,
+      description:
+        'Creates a new Dealer Register record, marks this prospect Appointed (Approved), and logs the milestone in Activity Tracker.',
+      confirmLabel: 'Convert to Dealer',
+      tone: 'primary',
+      onConfirm: async () => {
+        const created = await createRecord(
+          'Dealers',
+          {
+            companyName: prospect.companyName,
+            city: prospect.city,
+            state: prospect.state,
+            territory: prospect.territory || prospect.state,
+            contactPerson: prospect.contactPerson,
+            designation: '',
+            mobile: prospect.mobile,
+            email: prospect.email,
+            website: prospect.website,
+            businessCategory: prospect.businessCategory,
+            sectorsServed: prospect.sectorsServed,
+            existingPortfolio: prospect.existingValveBrands,
+            competingBrands: '',
+            status: 'Appointed',
+            agreementType: 'Provisional',
+            agreementStart: todayIso,
+            agreementExpiry: '',
+            annualTargetCr: null,
+            actualSalesCr: null,
+            openEnquiries: null,
+            relationshipOwner: prospect.owner || userProfile.displayName,
+            lastReviewDate: todayIso,
+            remarks: `Converted from Prospect ${prospect.id}. ${prospect.qualificationNotes || ''}`.trim(),
+          },
+          true
+        );
+        if (!created) return;
+        await updateRecord(
+          'Prospects',
+          prospect.id,
+          { status: 'Appointed', appointmentDecision: 'Approved' },
+          prospect.version,
+          { skipConfirm: true, label: prospect.companyName }
+        );
+        await createRecord(
+          'Activities',
+          {
+            description: `Converted dealer prospect to appointed dealer: ${prospect.companyName}`,
+            linkedEntityType: 'Dealer',
+            linkedEntityName: prospect.companyName,
+            assignedEmployee: prospect.owner || userProfile.displayName,
+            priority: 'High',
+            dueDate: todayIso,
+            status: 'Completed',
+            completionDate: todayIso,
+            remarks: `Source Prospect ID: ${prospect.id}`,
+          },
+          true
+        );
+        notify(`${prospect.companyName} converted to Appointed Dealer.`, 'success');
+        afterClose?.();
+      },
+    });
+  };
   const statuses = getMasterList('Prospect Status', [
     'To qualify',
     'Contacted',
@@ -173,6 +314,87 @@ export const ProspectsModule: React.FC = () => {
       searchKeys={(r) =>
         [r.id, r.companyName, r.city, r.state, r.businessCategory, r.owner, r.qualificationNotes].join(' ')
       }
+      extraRowActions={(r) => {
+        const wa = sanitizePhoneForWhatsApp(r.mobile);
+        return (
+          <>
+            {onOpenIntroMail && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenIntroMail({
+                    to: r.email || '',
+                    recipientName: r.contactPerson || 'Sir/Madam',
+                    companyName: r.companyName,
+                    entityType: 'Prospect',
+                    templateId: 'dealership_invite',
+                  })
+                }
+                className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
+                title="Send introduction mail"
+              >
+                <Mail className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {wa && (
+              <a
+                href={`https://wa.me/${wa}?text=${encodeURIComponent(
+                  `Greetings from VTI Group (Valve Tech Industries). We would like to connect with ${r.companyName} regarding an authorized dealership partnership.`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded text-emerald-700 hover:bg-emerald-50"
+                title="Message on WhatsApp"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+              </a>
+            )}
+            {r.status !== 'Appointed' && permissions.canCreate && permissions.canEdit && (
+              <button
+                type="button"
+                onClick={() => handleConvertToDealer(r)}
+                className="p-1.5 rounded text-[var(--brand-secondary)] hover:bg-slate-100 cursor-pointer"
+                title="Convert to Appointed Dealer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </>
+        );
+      }}
+      extraDetailActions={(r, close) => (
+        <>
+          {r.status !== 'Appointed' && permissions.canCreate && permissions.canEdit && (
+            <button
+              type="button"
+              onClick={() => handleConvertToDealer(r, close)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              Convert to Dealer
+            </button>
+          )}
+          {onOpenIntroMail && (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                onOpenIntroMail({
+                  to: r.email || '',
+                  recipientName: r.contactPerson || 'Sir/Madam',
+                  companyName: r.companyName,
+                  entityType: 'Prospect',
+                  templateId: 'dealership_invite',
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Intro Mail
+            </button>
+          )}
+        </>
+      )}
       topSlot={
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <MiniStat label="Total Prospects" value={String(db.Prospects.length)} />
@@ -228,7 +450,9 @@ export const ProspectsModule: React.FC = () => {
   );
 };
 
-export const ProjectsModule: React.FC = () => {
+export const ProjectsModule: React.FC<{
+  onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
+}> = ({ onOpenIntroMail }) => {
   const { db, getMasterList } = useMis();
   const [activeSector, setActiveSector] = useState<string>('All');
   const assumptions = useMemo(() => getAssumptions(db.Assumptions), [db.Assumptions]);
@@ -309,6 +533,45 @@ export const ProjectsModule: React.FC = () => {
       searchKeys={(r) =>
         [r.id, r.projectName, r.customer, r.epcContractor, r.state, r.sector, r.remarks].join(' ')
       }
+      extraRowActions={(r) =>
+        onOpenIntroMail ? (
+          <button
+            type="button"
+            onClick={() =>
+              onOpenIntroMail({
+                companyName: r.customer || r.projectName,
+                entityType: 'Project',
+                templateId: 'project_followup',
+                customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
+              })
+            }
+            className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
+            title="Send introduction mail"
+          >
+            <Mail className="w-3.5 h-3.5" />
+          </button>
+        ) : null
+      }
+      extraDetailActions={(r, close) =>
+        onOpenIntroMail ? (
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onOpenIntroMail({
+                companyName: r.customer || r.projectName,
+                entityType: 'Project',
+                templateId: 'project_followup',
+                customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Intro Mail
+          </button>
+        ) : null
+      }
       topSlot={
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <MiniStat label="Counted Projects" value={`${stats.counted}`} sub={stats.excluded > 0 ? `${stats.excluded} excluded / sub-package` : 'Zero duplicates'} />
@@ -386,7 +649,9 @@ export const ProjectsModule: React.FC = () => {
   );
 };
 
-export const AccountsModule: React.FC = () => {
+export const AccountsModule: React.FC<{
+  onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
+}> = ({ onOpenIntroMail }) => {
   const { db, getMasterList } = useMis();
   const accountTypes = getMasterList('Account Type', [
     'EPC Company',
@@ -429,6 +694,63 @@ export const AccountsModule: React.FC = () => {
       recordLabel={(r) => r.companyName}
       searchKeys={(r) =>
         [r.id, r.companyName, r.accountType, r.sector, r.classification, r.opportunityNotes].join(' ')
+      }
+      extraRowActions={(r) => {
+        const wa = sanitizePhoneForWhatsApp(r.phone);
+        return (
+          <>
+            {onOpenIntroMail && (
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenIntroMail({
+                    to: r.email || '',
+                    recipientName: r.keyContacts || 'Sir/Madam',
+                    companyName: r.companyName,
+                    entityType: 'Strategic Account',
+                    templateId: 'vendor_india',
+                  })
+                }
+                className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
+                title="Send introduction mail"
+              >
+                <Mail className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {wa && (
+              <a
+                href={`https://wa.me/${wa}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="p-1.5 rounded text-emerald-700 hover:bg-emerald-50"
+                title="Message on WhatsApp"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+              </a>
+            )}
+          </>
+        );
+      }}
+      extraDetailActions={(r, close) =>
+        onOpenIntroMail ? (
+          <button
+            type="button"
+            onClick={() => {
+              close();
+              onOpenIntroMail({
+                to: r.email || '',
+                recipientName: r.keyContacts || 'Sir/Madam',
+                companyName: r.companyName,
+                entityType: 'Strategic Account',
+                templateId: 'vendor_india',
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Intro Mail
+          </button>
+        ) : null
       }
       filters={[
         { key: 'type', label: 'Account Types', options: accountTypes, match: (r, v) => r.accountType === v },

@@ -40,9 +40,23 @@ import {
 } from './components/modules/ExecutionModules';
 import { ReportsView } from './components/modules/ReportsView';
 import { AdminView } from './components/modules/AdminView';
+import {
+  IntroMailModal,
+  IntroMailView,
+  type IntroMailPrefill,
+} from './components/IntroMailComposer';
+import { CompanyProfileView } from './components/modules/CompanyProfileView';
+import { ZohoPipelineView } from './components/modules/ZohoPipelineView';
 
 const WorkspaceRouter: React.FC = () => {
   const { loading, needsSheetSetup, route, branding } = useMis();
+  const [mailPrefill, setMailPrefill] = useState<IntroMailPrefill | null>(null);
+  const [mailModalOpen, setMailModalOpen] = useState(false);
+
+  const openIntroMail = (prefill: IntroMailPrefill) => {
+    setMailPrefill(prefill);
+    setMailModalOpen(true);
+  };
 
   if (loading) {
     return (
@@ -64,17 +78,25 @@ const WorkspaceRouter: React.FC = () => {
     <AppShell>
       {route === 'dashboard' && <DashboardView />}
       {route === 'network_map' && <IndiaCoverageMap />}
-      {route === 'dealers' && <DealersModule />}
-      {route === 'prospects' && <ProspectsModule />}
-      {route === 'projects' && <ProjectsModule />}
-      {route === 'accounts' && <AccountsModule />}
+      {route === 'pipeline' && <ZohoPipelineView onOpenIntroMail={openIntroMail} />}
+      {route === 'dealers' && <DealersModule onOpenIntroMail={openIntroMail} />}
+      {route === 'prospects' && <ProspectsModule onOpenIntroMail={openIntroMail} />}
+      {route === 'projects' && <ProjectsModule onOpenIntroMail={openIntroMail} />}
+      {route === 'accounts' && <AccountsModule onOpenIntroMail={openIntroMail} />}
       {route === 'orders' && <ContractorOrdersModule />}
       {route === 'bids' && <BidResultsModule />}
+      {route === 'intro_mail' && <IntroMailView prefill={mailPrefill} />}
+      {route === 'company_profile' && <CompanyProfileView onOpenIntroMail={openIntroMail} />}
       {route === 'travel' && <TravelPlansModule />}
       {route === 'visit_reports' && <VisitReportsModule />}
       {route === 'activities' && <ActivitiesModule />}
       {route === 'reports' && <ReportsView />}
       {route === 'admin' && <AdminView />}
+      <IntroMailModal
+        open={mailModalOpen}
+        prefill={mailPrefill}
+        onClose={() => setMailModalOpen(false)}
+      />
       <ConfirmModal />
       <ConflictModal />
       <ToastContainer />

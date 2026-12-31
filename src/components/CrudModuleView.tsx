@@ -65,6 +65,8 @@ interface CrudModuleViewProps<T extends BaseRecord> {
   headerExtra?: React.ReactNode;
   topSlot?: React.ReactNode;
   toolbarExtra?: React.ReactNode;
+  extraRowActions?: (row: T) => React.ReactNode;
+  extraDetailActions?: (row: T, close: () => void) => React.ReactNode;
   onAfterSave?: () => void;
 }
 
@@ -85,6 +87,8 @@ export function CrudModuleView<T extends BaseRecord>({
   headerExtra,
   topSlot,
   toolbarExtra,
+  extraRowActions,
+  extraDetailActions,
   onAfterSave,
 }: CrudModuleViewProps<T>) {
   const { permissions, createRecord, updateRecord, deleteRecord, loading } = useMis();
@@ -439,6 +443,7 @@ export function CrudModuleView<T extends BaseRecord>({
                     ))}
                     <td className="px-4 py-3 text-right align-top whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
+                        {extraRowActions?.(row)}
                         <button
                           type="button"
                           onClick={() => setViewingRow(row)}
@@ -694,7 +699,8 @@ export function CrudModuleView<T extends BaseRecord>({
                 </div>
               </div>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-end gap-2">
+              {extraDetailActions?.(viewingRow, () => setViewingRow(null))}
               {canEdit && (
                 <button
                   type="button"
