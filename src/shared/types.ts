@@ -37,6 +37,7 @@ export type AppRoute =
   | 'network_map'
   | 'intro_mail'
   | 'company_profile'
+  | 'exhibitions'
   | 'reports'
   | 'admin';
 

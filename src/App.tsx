@@ -47,6 +47,7 @@ import {
 } from './components/IntroMailComposer';
 import { CompanyProfileView } from './components/modules/CompanyProfileView';
 import { ZohoPipelineView } from './components/modules/ZohoPipelineView';
+import { ExhibitionsView } from './components/modules/ExhibitionsView';
 
 const WorkspaceRouter: React.FC = () => {
   const { loading, needsSheetSetup, route, branding } = useMis();
@@ -87,6 +88,7 @@ const WorkspaceRouter: React.FC = () => {
       {route === 'bids' && <BidResultsModule />}
       {route === 'intro_mail' && <IntroMailView prefill={mailPrefill} />}
       {route === 'company_profile' && <CompanyProfileView onOpenIntroMail={openIntroMail} />}
+      {route === 'exhibitions' && <ExhibitionsView onOpenIntroMail={openIntroMail} />}
       {route === 'travel' && <TravelPlansModule />}
       {route === 'visit_reports' && <VisitReportsModule />}
       {route === 'activities' && <ActivitiesModule />}
