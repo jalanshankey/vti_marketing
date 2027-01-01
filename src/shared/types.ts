@@ -31,6 +31,7 @@ export type AppRoute =
   | 'accounts'
   | 'orders'
   | 'bids'
+  | 'tenders'
   | 'travel'
   | 'visit_reports'
   | 'activities'

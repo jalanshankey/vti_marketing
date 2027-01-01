@@ -1,10 +1,12 @@
 import rawBase from './rawVtiBase.js';
+import { WATER_DIVISION_TENDERS, toBidResultPayload } from './waterDivisionTenders.js';
 import type {
   VtiDatabase,
   DealerRecord,
   ProspectRecord,
   ProjectRecord,
   StrategicAccountRecord,
+  BidResultRecord,
   MasterDataRecord,
   AssumptionRecord,
   UserAccessRecord,
@@ -347,13 +349,19 @@ export function buildInitialVtiDatabase(adminEmail: string, adminName: string): 
     },
   ];
 
+  const Bid_Results: BidResultRecord[] = WATER_DIVISION_TENDERS.map((item, i) => ({
+    id: `BID-${String(i + 1).padStart(4, '0')}`,
+    ...toBidResultPayload(item),
+    ...audit,
+  }));
+
   return {
     Dealers,
     Prospects,
     Projects,
     Strategic_Accounts,
     Contractor_Orders: [],
-    Bid_Results: [],
+    Bid_Results,
     Travel_Plans: [],
     Visit_Reports: [],
     Activities: [],

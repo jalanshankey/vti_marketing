@@ -8,6 +8,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { FileSpreadsheet } from 'lucide-react';
 import { useMis } from '../../context/MisContext';
 import {
   formatCr,
@@ -15,6 +16,10 @@ import {
   formatShortDate,
   isActivityOverdue,
 } from '../../shared/calculations';
+import {
+  WATER_DIVISION_TENDERS,
+  toBidResultPayload,
+} from '../../shared/waterDivisionTenders';
 import { CrudModuleView, type FieldDef } from '../CrudModuleView';
 import type {
   ActivityRecord,
@@ -86,7 +91,31 @@ export const ContractorOrdersModule: React.FC = () => {
 };
 
 export const BidResultsModule: React.FC = () => {
-  const { db } = useMis();
+  const { db, permissions, createRecord, notify } = useMis();
+  const [syncingPdfs, setSyncingPdfs] = useState(false);
+
+  const missingPdfTenders = useMemo(() => {
+    const existing = new Set(
+      db.Bid_Results.map((b) => (b.tenderRef || '').trim().toLowerCase()).filter(Boolean)
+    );
+    return WATER_DIVISION_TENDERS.filter(
+      (t) => !existing.has(t.tenderRef.trim().toLowerCase())
+    );
+  }, [db.Bid_Results]);
+
+  const handleSyncMissingPdfs = async () => {
+    if (!permissions.canCreate || missingPdfTenders.length === 0 || syncingPdfs) return;
+    setSyncingPdfs(true);
+    let synced = 0;
+    for (const item of missingPdfTenders) {
+      const ok = await createRecord('Bid_Results', toBidResultPayload(item), true);
+      if (ok) synced += 1;
+    }
+    setSyncingPdfs(false);
+    if (synced > 0) {
+      notify(`Synced ${synced} Water Division tender(s) to Bid_Results.`, 'success');
+    }
+  };
 
   const stats = useMemo(() => {
     const won = db.Bid_Results.filter((b) => b.result === 'Won').length;
@@ -142,6 +171,27 @@ export const BidResultsModule: React.FC = () => {
       }
       topSlot={
         <div className="space-y-4">
+          {permissions.canCreate && missingPdfTenders.length > 0 && (
+            <div className="bg-[#FFFDF8] border border-[#E7CFA0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-slate-700">
+                <strong className="text-[#0B1D34]">
+                  {missingPdfTenders.length} Water Division PDF tender(s)
+                </strong>{' '}
+                (GeM &amp; E-Procurement) are not yet in your connected Google Sheet.
+              </div>
+              <button
+                type="button"
+                disabled={syncingPdfs}
+                onClick={() => void handleSyncMissingPdfs()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-secondary)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                {syncingPdfs
+                  ? 'Syncing...'
+                  : `Sync ${missingPdfTenders.length} Water Division Tenders to Sheet`}
+              </button>
+            </div>
+          )}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <StatCard label="Bids Logged" value={String(db.Bid_Results.length)} />
             <StatCard label="Won" value={String(stats.won)} />

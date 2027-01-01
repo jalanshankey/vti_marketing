@@ -1,4 +1,16 @@
 import React, { useMemo, useState } from 'react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { Mail, MessageCircle, UserPlus } from 'lucide-react';
 import { useMis } from '../../context/MisContext';
 import {
@@ -9,6 +21,7 @@ import {
 } from '../../shared/calculations';
 import { sanitizePhoneForWhatsApp } from '../../shared/vtiCompanyProfile';
 import { CrudModuleView, type FieldDef } from '../CrudModuleView';
+import { IndiaCoverageMap } from '../IndiaCoverageMap';
 import type { IntroMailPrefill } from '../IntroMailComposer';
 import type {
   DealerRecord,
@@ -18,9 +31,11 @@ import type {
 } from '../../shared/types';
 
 export const DealersModule: React.FC<{
+  initialTab?: 'register' | 'map';
   onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
-}> = ({ onOpenIntroMail }) => {
+}> = ({ initialTab = 'register', onOpenIntroMail }) => {
   const { db, getMasterList } = useMis();
+  const [activeTab, setActiveTab] = useState<'register' | 'map'>(initialTab);
   const states = getMasterList('State');
   const statuses = getMasterList('Dealer Status', ['Existing dealer', 'Appointed', 'Active', 'Inactive']);
   const territories = getMasterList('Territory');
@@ -55,13 +70,51 @@ export const DealersModule: React.FC<{
   const totalSales = db.Dealers.reduce((a, d) => a + (d.actualSalesCr || 0), 0);
   const totalEnq = db.Dealers.reduce((a, d) => a + (d.openEnquiries || 0), 0);
 
+  const tabBar = (
+    <div className="flex flex-wrap items-center gap-1 border-b border-slate-200">
+      <button
+        type="button"
+        onClick={() => setActiveTab('register')}
+        className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          activeTab === 'register'
+            ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
+        }`}
+      >
+        Dealer Register ({db.Dealers.length})
+      </button>
+      <button
+        type="button"
+        onClick={() => setActiveTab('map')}
+        className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          activeTab === 'map'
+            ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
+        }`}
+      >
+        India Coverage Map
+      </button>
+    </div>
+  );
+
+  if (activeTab === 'map') {
+    return (
+      <div className="space-y-5">
+        {tabBar}
+        <IndiaCoverageMap embedded />
+      </div>
+    );
+  }
+
   return (
-    <CrudModuleView<DealerRecord>
-      tab="Dealers"
-      title="Dealer Register"
-      subtitle="Authorized existing and appointed Valve Tech Industries dealers across India."
-      rows={db.Dealers}
-      fields={fields}
+    <div className="space-y-5">
+      {tabBar}
+      <CrudModuleView<DealerRecord>
+        tab="Dealers"
+        title="Dealer Register"
+        subtitle="Authorized existing and appointed Valve Tech Industries dealers across India."
+        rows={db.Dealers}
+        fields={fields}
       exportFilename="VTI_Dealer_Register"
       recordLabel={(r) => r.companyName}
       searchKeys={(r) =>
@@ -177,6 +230,7 @@ export const DealersModule: React.FC<{
         { key: 'relationshipOwner', label: 'Owner' },
       ]}
     />
+    </div>
   );
 };
 
@@ -453,9 +507,22 @@ export const ProspectsModule: React.FC<{
 export const ProjectsModule: React.FC<{
   onOpenIntroMail?: (prefill: IntroMailPrefill) => void;
 }> = ({ onOpenIntroMail }) => {
-  const { db, getMasterList } = useMis();
+  const { db, getMasterList, branding } = useMis();
+  const [activeTab, setActiveTab] = useState<'list' | 'analytics'>('list');
   const [activeSector, setActiveSector] = useState<string>('All');
   const assumptions = useMemo(() => getAssumptions(db.Assumptions), [db.Assumptions]);
+
+  const chartColors = useMemo(
+    () => [
+      branding.primaryColor,
+      branding.secondaryColor,
+      branding.accentStrongColor,
+      '#2A7A68',
+      '#526B87',
+      '#8A9BB0',
+    ],
+    [branding.primaryColor, branding.secondaryColor, branding.accentStrongColor]
+  );
 
   const sectors = getMasterList('Sector', [
     'Water',
@@ -481,15 +548,52 @@ export const ProjectsModule: React.FC<{
     let pipeline = 0;
     let valve = 0;
     let target = 0;
+    const bySector = new Map<string, { sector: string; pipelineCr: number; valveCr: number; targetCr: number; count: number }>();
+    const byState = new Map<string, { state: string; pipelineCr: number; count: number }>();
+    const byStage = new Map<string, { name: string; value: number }>();
+
     for (const p of scopedRows) {
       if (!isProjectCounted(p)) continue;
       counted++;
       const c = calcProjectOpportunities(p, assumptions);
-      pipeline += p.projectValueCr || 0;
-      valve += c.valveOpportunityCr || 0;
-      target += c.vtiTargetCr || 0;
+      const val = p.projectValueCr || 0;
+      const v = c.valveOpportunityCr || 0;
+      const t = c.vtiTargetCr || 0;
+      pipeline += val;
+      valve += v;
+      target += t;
+
+      const sKey = p.sector || 'Other';
+      const sEntry = bySector.get(sKey) || { sector: sKey, pipelineCr: 0, valveCr: 0, targetCr: 0, count: 0 };
+      sEntry.pipelineCr += val;
+      sEntry.valveCr += v;
+      sEntry.targetCr += t;
+      sEntry.count += 1;
+      bySector.set(sKey, sEntry);
+
+      const stParts = (p.state || 'Not stated').split('/').map((x) => x.trim()).filter(Boolean);
+      for (const st of stParts) {
+        const stEntry = byState.get(st) || { state: st, pipelineCr: 0, count: 0 };
+        stEntry.pipelineCr += val / stParts.length;
+        stEntry.count += 1;
+        byState.set(st, stEntry);
+      }
+
+      const stg = p.projectStage || 'Other';
+      const stgEntry = byStage.get(stg) || { name: stg, value: 0 };
+      stgEntry.value += 1;
+      byStage.set(stg, stgEntry);
     }
-    return { counted, excluded: scopedRows.length - counted, pipeline, valve, target };
+    return {
+      counted,
+      excluded: scopedRows.length - counted,
+      pipeline,
+      valve,
+      target,
+      sectorData: Array.from(bySector.values()).sort((a, b) => b.targetCr - a.targetCr),
+      stateData: Array.from(byState.values()).sort((a, b) => b.pipelineCr - a.pipelineCr).slice(0, 10),
+      stageData: Array.from(byStage.values()).sort((a, b) => b.value - a.value),
+    };
   }, [assumptions, scopedRows]);
 
   const fields: FieldDef[] = [
@@ -520,132 +624,312 @@ export const ProjectsModule: React.FC<{
     { name: 'remarks', label: 'Remarks', type: 'textarea', fullWidth: true },
   ];
 
-  return (
-    <CrudModuleView<ProjectRecord>
-      tab="Projects"
-      title="Market Opportunity – Project Pipeline"
-      subtitle="Sector-wise industrial capex pipeline with formula-driven valve estimates and duplicate package protection."
-      rows={scopedRows}
-      fields={fields}
-      allowDuplicate
-      exportFilename={`VTI_Projects_${activeSector.replace(/[^a-zA-Z0-9]/g, '_')}`}
-      recordLabel={(r) => r.projectName}
-      searchKeys={(r) =>
-        [r.id, r.projectName, r.customer, r.epcContractor, r.state, r.sector, r.remarks].join(' ')
-      }
-      extraRowActions={(r) =>
-        onOpenIntroMail ? (
-          <button
-            type="button"
-            onClick={() =>
-              onOpenIntroMail({
-                companyName: r.customer || r.projectName,
-                entityType: 'Project',
-                templateId: 'project_followup',
-                customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
-              })
-            }
-            className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
-            title="Send introduction mail"
-          >
-            <Mail className="w-3.5 h-3.5" />
-          </button>
-        ) : null
-      }
-      extraDetailActions={(r, close) =>
-        onOpenIntroMail ? (
-          <button
-            type="button"
-            onClick={() => {
-              close();
-              onOpenIntroMail({
-                companyName: r.customer || r.projectName,
-                entityType: 'Project',
-                templateId: 'project_followup',
-                customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
-              });
-            }}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
-          >
-            <Mail className="w-3.5 h-3.5" />
-            Intro Mail
-          </button>
-        ) : null
-      }
-      topSlot={
+  const projectTabBar = (
+    <div className="flex flex-wrap items-center gap-1 border-b border-slate-200">
+      <button
+        type="button"
+        onClick={() => setActiveTab('list')}
+        className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          activeTab === 'list'
+            ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
+        }`}
+      >
+        Pipeline Register ({scopedRows.length})
+      </button>
+      <button
+        type="button"
+        onClick={() => setActiveTab('analytics')}
+        className={`px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer whitespace-nowrap ${
+          activeTab === 'analytics'
+            ? 'border-[var(--brand-primary)] text-[var(--brand-primary)]'
+            : 'border-transparent text-slate-500 hover:text-slate-800'
+        }`}
+      >
+        Analytics &amp; Target Opportunity
+      </button>
+    </div>
+  );
+
+  if (activeTab === 'analytics') {
+    return (
+      <div className="space-y-5">
+        {projectTabBar}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold text-[#0B1D34]">
+              Pipeline Values &amp; Target Opportunity
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Calculated using screening assumptions: {assumptions.valveSharePct}% valve share and {assumptions.vtiTargetPct}% VTI target share.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['All', ...sectors].map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => setActiveSector(sec)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  activeSector === sec
+                    ? 'bg-[#0B1D34] text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {sec}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <MiniStat label="Counted Projects" value={`${stats.counted}`} sub={stats.excluded > 0 ? `${stats.excluded} excluded / sub-package` : 'Zero duplicates'} />
-          <MiniStat label="Pipeline Value" value={formatCr(stats.pipeline)} />
-          <MiniStat label={`Valve Opp. (${assumptions.valveSharePct}%)`} value={formatCr(stats.valve)} />
-          <MiniStat label={`VTI Target (${assumptions.vtiTargetPct}%)`} value={formatCr(stats.target)} />
+          <MiniStat label="Total Project Pipeline" value={formatCr(stats.pipeline)} />
+          <MiniStat label={`Est. Valve Opp. (${assumptions.valveSharePct}%)`} value={formatCr(stats.valve)} />
+          <MiniStat label={`VTI Target Opp. (${assumptions.vtiTargetPct}%)`} value={formatCr(stats.target)} />
         </div>
-      }
-      toolbarExtra={
-        <div className="flex flex-wrap items-center gap-1.5">
-          {['All', ...sectors].map((sec) => (
-            <button
-              key={sec}
-              type="button"
-              onClick={() => setActiveSector(sec)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                activeSector === sec
-                  ? 'bg-[#0B1D34] text-white'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {sec}
-            </button>
-          ))}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-sm font-bold text-[#0B1D34]">
+              Sector-Wise VTI Target Opportunity (₹ Cr)
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5 mb-4">
+              Calculated dynamically from active project values
+            </p>
+            {stats.sectorData.length === 0 ? (
+              <div className="h-64 flex items-center justify-center text-xs text-slate-500">
+                No projects match the active sector filter.
+              </div>
+            ) : (
+              <div className="h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stats.sectorData} margin={{ top: 8, right: 16, left: 8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                    <XAxis dataKey="sector" tick={{ fontSize: 11, fill: '#475569' }} />
+                    <YAxis tick={{ fontSize: 11, fill: '#475569' }} />
+                    <Tooltip formatter={(value: unknown, name: unknown) => [formatCr(Number(value)), String(name)]} />
+                    <Bar dataKey="targetCr" name="VTI Target (₹ Cr)" fill={branding.primaryColor} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="valveCr" name="Est. Valve Opp. (₹ Cr)" fill={branding.accentStrongColor} radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-5">
+            <h3 className="text-sm font-bold text-[#0B1D34]">Projects by Stage</h3>
+            <p className="text-xs text-slate-500 mt-0.5 mb-3">Count of active pipeline records</p>
+            {stats.stageData.length === 0 ? (
+              <div className="h-56 flex items-center justify-center text-xs text-slate-500">
+                No project stages to display.
+              </div>
+            ) : (
+              <>
+                <div className="h-44">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={stats.stageData}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={42}
+                        outerRadius={70}
+                        paddingAngle={2}
+                      >
+                        {stats.stageData.map((_, idx) => (
+                          <Cell key={idx} fill={chartColors[idx % chartColors.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="mt-2 space-y-1.5 text-xs">
+                  {stats.stageData.slice(0, 5).map((s, idx) => (
+                    <div key={s.name} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-slate-600 flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-sm shrink-0"
+                          style={{ backgroundColor: chartColors[idx % chartColors.length] }}
+                        />
+                        {s.name}
+                      </span>
+                      <span className="font-mono font-semibold text-[var(--brand-primary)] tabular-nums">
+                        {s.value}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
         </div>
-      }
-      filters={[
-        { key: 'state', label: 'States', options: states, match: (r, v) => (r.state || '').includes(v) },
-        { key: 'stage', label: 'Stages', options: stages, match: (r, v) => r.projectStage === v },
-        { key: 'scope', label: 'Scopes', options: ['Core', 'Mixed'], match: (r, v) => r.scope === v },
-        { key: 'counted', label: 'Plan Inclusion', options: ['Counted', 'Excluded / Sub-pkg'], match: (r, v) => (v === 'Counted' ? isProjectCounted(r) : !isProjectCounted(r)) },
-      ]}
-      columns={[
-        {
-          key: 'projectName',
-          label: 'Project / Client',
-          render: (r) => (
-            <div className="max-w-xs">
-              <div className="font-semibold text-[#0B1D34] leading-snug">
-                {r.projectName}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                {r.sector} · {r.customer} {!isProjectCounted(r) && '· Sub-package (excluded)'}
-              </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <h3 className="text-sm font-bold text-[#0B1D34]">
+            Top States by Project Pipeline (₹ Cr)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            Multi-state corridors split evenly across listed states
+          </p>
+          {stats.stateData.length === 0 ? (
+            <div className="h-64 flex items-center justify-center text-xs text-slate-500">
+              No state data for current filters.
             </div>
-          ),
-        },
-        { key: 'state', label: 'State' },
-        { key: 'projectStage', label: 'Stage' },
-        { key: 'epcContractor', label: 'EPC / Bidder', className: 'max-w-[180px] truncate' },
-        {
-          key: 'projectValueCr',
-          label: 'Value (₹ Cr)',
-          align: 'right',
-          render: (r) => formatCr(r.projectValueCr),
-        },
-        {
-          key: 'valveOpp',
-          label: 'Est. Valve',
-          align: 'right',
-          sortable: false,
-          render: (r) => formatCr(calcProjectOpportunities(r, assumptions).valveOpportunityCr),
-          exportValue: (r) => calcProjectOpportunities(r, assumptions).valveOpportunityCr ?? '',
-        },
-        {
-          key: 'vtiTarget',
-          label: 'VTI Target',
-          align: 'right',
-          sortable: false,
-          render: (r) => formatCr(calcProjectOpportunities(r, assumptions).vtiTargetCr),
-          exportValue: (r) => calcProjectOpportunities(r, assumptions).vtiTargetCr ?? '',
-        },
-      ]}
-    />
+          ) : (
+            <div className="h-64">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={stats.stateData}
+                  layout="vertical"
+                  margin={{ top: 0, right: 20, left: 10, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" horizontal={false} />
+                  <XAxis type="number" tick={{ fontSize: 11, fill: '#475569' }} />
+                  <YAxis type="category" dataKey="state" width={105} tick={{ fontSize: 11, fill: '#334155' }} />
+                  <Tooltip formatter={(val: unknown) => formatCr(Number(val))} />
+                  <Bar dataKey="pipelineCr" name="Pipeline (₹ Cr)" fill={branding.secondaryColor} radius={[0, 4, 4, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {projectTabBar}
+      <CrudModuleView<ProjectRecord>
+        tab="Projects"
+        title="Market Opportunity – Project Pipeline"
+        subtitle="Sector-wise industrial capex pipeline with formula-driven valve estimates and duplicate package protection."
+        rows={scopedRows}
+        fields={fields}
+        allowDuplicate
+        exportFilename={`VTI_Projects_${activeSector.replace(/[^a-zA-Z0-9]/g, '_')}`}
+        recordLabel={(r) => r.projectName}
+        searchKeys={(r) =>
+          [r.id, r.projectName, r.customer, r.epcContractor, r.state, r.sector, r.remarks].join(' ')
+        }
+        extraRowActions={(r) =>
+          onOpenIntroMail ? (
+            <button
+              type="button"
+              onClick={() =>
+                onOpenIntroMail({
+                  companyName: r.customer || r.projectName,
+                  entityType: 'Project',
+                  templateId: 'project_followup',
+                  customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
+                })
+              }
+              className="p-1.5 rounded text-slate-400 hover:text-[#0B1D34] hover:bg-slate-100 cursor-pointer"
+              title="Send introduction mail"
+            >
+              <Mail className="w-3.5 h-3.5" />
+            </button>
+          ) : null
+        }
+        extraDetailActions={(r, close) =>
+          onOpenIntroMail ? (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                onOpenIntroMail({
+                  companyName: r.customer || r.projectName,
+                  entityType: 'Project',
+                  templateId: 'project_followup',
+                  customNote: `Regarding valve requirements for ${r.projectName} (${r.state}).`,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-[#0B1D34] hover:bg-slate-50 cursor-pointer"
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Intro Mail
+            </button>
+          ) : null
+        }
+        topSlot={
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <MiniStat label="Counted Projects" value={`${stats.counted}`} sub={stats.excluded > 0 ? `${stats.excluded} excluded / sub-package` : 'Zero duplicates'} />
+            <MiniStat label="Pipeline Value" value={formatCr(stats.pipeline)} />
+            <MiniStat label={`Valve Opp. (${assumptions.valveSharePct}%)`} value={formatCr(stats.valve)} />
+            <MiniStat label={`VTI Target (${assumptions.vtiTargetPct}%)`} value={formatCr(stats.target)} />
+          </div>
+        }
+        toolbarExtra={
+          <div className="flex flex-wrap items-center gap-1.5">
+            {['All', ...sectors].map((sec) => (
+              <button
+                key={sec}
+                type="button"
+                onClick={() => setActiveSector(sec)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  activeSector === sec
+                    ? 'bg-[#0B1D34] text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {sec}
+              </button>
+            ))}
+          </div>
+        }
+        filters={[
+          { key: 'state', label: 'States', options: states, match: (r, v) => (r.state || '').includes(v) },
+          { key: 'stage', label: 'Stages', options: stages, match: (r, v) => r.projectStage === v },
+          { key: 'scope', label: 'Scopes', options: ['Core', 'Mixed'], match: (r, v) => r.scope === v },
+          { key: 'counted', label: 'Plan Inclusion', options: ['Counted', 'Excluded / Sub-pkg'], match: (r, v) => (v === 'Counted' ? isProjectCounted(r) : !isProjectCounted(r)) },
+        ]}
+        columns={[
+          {
+            key: 'projectName',
+            label: 'Project / Client',
+            render: (r) => (
+              <div className="max-w-xs">
+                <div className="font-semibold text-[#0B1D34] leading-snug">
+                  {r.projectName}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">
+                  {r.sector} · {r.customer} {!isProjectCounted(r) && '· Sub-package (excluded)'}
+                </div>
+              </div>
+            ),
+          },
+          { key: 'state', label: 'State' },
+          { key: 'projectStage', label: 'Stage' },
+          { key: 'epcContractor', label: 'EPC / Bidder', className: 'max-w-[180px] truncate' },
+          {
+            key: 'projectValueCr',
+            label: 'Value (₹ Cr)',
+            align: 'right',
+            render: (r) => formatCr(r.projectValueCr),
+          },
+          {
+            key: 'valveOpp',
+            label: 'Est. Valve',
+            align: 'right',
+            sortable: false,
+            render: (r) => formatCr(calcProjectOpportunities(r, assumptions).valveOpportunityCr),
+            exportValue: (r) => calcProjectOpportunities(r, assumptions).valveOpportunityCr ?? '',
+          },
+          {
+            key: 'vtiTarget',
+            label: 'VTI Target',
+            align: 'right',
+            sortable: false,
+            render: (r) => formatCr(calcProjectOpportunities(r, assumptions).vtiTargetCr),
+            exportValue: (r) => calcProjectOpportunities(r, assumptions).vtiTargetCr ?? '',
+          },
+        ]}
+      />
+    </div>
   );
 };
 

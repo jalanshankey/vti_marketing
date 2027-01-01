@@ -24,7 +24,6 @@ import {
   ToastContainer,
 } from './components/ConfirmAndConflictModals';
 import { DashboardView } from './components/DashboardView';
-import { IndiaCoverageMap } from './components/IndiaCoverageMap';
 import {
   AccountsModule,
   DealersModule,
@@ -48,6 +47,7 @@ import {
 import { CompanyProfileView } from './components/modules/CompanyProfileView';
 import { ZohoPipelineView } from './components/modules/ZohoPipelineView';
 import { ExhibitionsView } from './components/modules/ExhibitionsView';
+import { TendersHubView } from './components/modules/TendersHubView';
 
 const WorkspaceRouter: React.FC = () => {
   const { loading, needsSheetSetup, route, branding } = useMis();
@@ -78,14 +78,19 @@ const WorkspaceRouter: React.FC = () => {
   return (
     <AppShell>
       {route === 'dashboard' && <DashboardView />}
-      {route === 'network_map' && <IndiaCoverageMap />}
+      {route === 'network_map' && (
+        <DealersModule key="dealers-map" initialTab="map" onOpenIntroMail={openIntroMail} />
+      )}
       {route === 'pipeline' && <ZohoPipelineView onOpenIntroMail={openIntroMail} />}
-      {route === 'dealers' && <DealersModule onOpenIntroMail={openIntroMail} />}
+      {route === 'dealers' && (
+        <DealersModule key="dealers-reg" initialTab="register" onOpenIntroMail={openIntroMail} />
+      )}
       {route === 'prospects' && <ProspectsModule onOpenIntroMail={openIntroMail} />}
       {route === 'projects' && <ProjectsModule onOpenIntroMail={openIntroMail} />}
       {route === 'accounts' && <AccountsModule onOpenIntroMail={openIntroMail} />}
       {route === 'orders' && <ContractorOrdersModule />}
       {route === 'bids' && <BidResultsModule />}
+      {route === 'tenders' && <TendersHubView onOpenIntroMail={openIntroMail} />}
       {route === 'intro_mail' && <IntroMailView prefill={mailPrefill} />}
       {route === 'company_profile' && <CompanyProfileView onOpenIntroMail={openIntroMail} />}
       {route === 'exhibitions' && <ExhibitionsView onOpenIntroMail={openIntroMail} />}

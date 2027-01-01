@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Award,
@@ -7,17 +7,19 @@ import {
   BookOpen,
   Building2,
   CalendarRange,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   Compass,
   ExternalLink,
   FileBarChart2,
   FolderKanban,
+  Gavel,
   Handshake,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
   Mail,
-  MapPin,
   Menu,
   RefreshCw,
   Search,
@@ -41,13 +43,13 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, group: 'Overview' },
-  { id: 'network_map', label: 'India Coverage Map', icon: MapPin, group: 'Overview' },
   { id: 'dealers', label: 'Dealer Register', icon: Handshake, group: 'Market & Network' },
   { id: 'prospects', label: 'Dealer Prospects', icon: UserCheck, group: 'Market & Network' },
   { id: 'projects', label: 'Project Pipeline', icon: FolderKanban, group: 'Market & Network' },
   { id: 'accounts', label: 'Strategic Accounts', icon: Building2, group: 'Market & Network' },
   { id: 'orders', label: 'Contractor Orders', icon: ClipboardList, group: 'Market & Network' },
   { id: 'bids', label: 'Bid & Competitors', icon: Award, group: 'Market & Network' },
+  { id: 'tenders', label: 'Live Tenders', icon: Gavel, group: 'Market & Network' },
   { id: 'intro_mail', label: 'Introduction Mail', icon: Mail, group: 'Market & Network' },
   { id: 'company_profile', label: 'Company Profile', icon: BookOpen, group: 'Market & Network' },
   { id: 'exhibitions', label: 'Exhibitions', icon: CalendarRange, group: 'Market & Network' },
@@ -78,7 +80,27 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
 
-  const currentNav = NAV_ITEMS.find((n) => n.id === route) || NAV_ITEMS[0];
+  const currentNav =
+    route === 'network_map'
+      ? { id: 'dealers' as AppRoute, label: 'India Coverage Map', icon: Handshake, group: 'Market & Network' as const }
+      : NAV_ITEMS.find((n) => n.id === route) || NAV_ITEMS[0];
+
+  const [expandedGroups, setExpandedGroups] = useState<Record<NavItem['group'], boolean>>(() => ({
+    Overview: true,
+    'Market & Network': currentNav.group === 'Market & Network',
+    Execution: currentNav.group === 'Execution',
+    Governance: currentNav.group === 'Governance',
+  }));
+
+  useEffect(() => {
+    setExpandedGroups((prev) =>
+      prev[currentNav.group] ? prev : { ...prev, [currentNav.group]: true }
+    );
+  }, [currentNav.group]);
+
+  const toggleGroup = (grp: NavItem['group']) => {
+    setExpandedGroups((prev) => ({ ...prev, [grp]: !prev[grp] }));
+  };
 
   const notifications = useMemo(() => {
     const overdue = db.Activities.filter((a) => isActivityOverdue(a)).map((a) => ({
@@ -208,39 +230,55 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-          {groups.map((grp) => (
-            <div key={grp}>
-              <div className="px-3 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7D96B2]">
-                {grp}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
+          {groups.map((grp) => {
+            const isOpen = expandedGroups[grp];
+            const items = NAV_ITEMS.filter((n) => n.group === grp);
+            return (
+              <div key={grp}>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup(grp)}
+                  className="w-full flex items-center justify-between px-3 py-1.5 mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#7D96B2] hover:text-slate-200 transition-colors cursor-pointer"
+                >
+                  <span>{grp}</span>
+                  {isOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                </button>
+                {isOpen && (
+                  <div className="space-y-0.5">
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const active =
+                        route === item.id || (route === 'network_map' && item.id === 'dealers');
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => handleNav(item.id)}
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                            active
+                              ? 'bg-[var(--brand-secondary)] text-white'
+                              : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active ? 'text-[var(--brand-accent)]' : 'text-slate-400'
+                            }`}
+                          />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
-              <div className="space-y-0.5">
-                {NAV_ITEMS.filter((n) => n.group === grp).map((item) => {
-                  const Icon = item.icon;
-                  const active = route === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => handleNav(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                        active
-                          ? 'bg-[var(--brand-secondary)] text-white'
-                          : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          active ? 'text-[var(--brand-accent)]' : 'text-slate-400'
-                        }`}
-                      />
-                      <span className="truncate">{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Real Live Sync Footer */}

@@ -9,6 +9,10 @@ import {
 } from '../src/shared/sheetSchema.js';
 import { buildInitialVtiDatabase } from '../src/shared/initialVtiData.js';
 import {
+  WATER_DIVISION_TENDERS,
+  buildDaysRemaining,
+} from '../src/shared/waterDivisionTenders.js';
+import {
   DEFAULT_BRANDING,
   isValidHexColor,
   isValidLogoUrl,
@@ -1073,6 +1077,89 @@ export function createApiApp(options: CreateApiAppOptions = {}) {
       const status = err instanceof SheetsApiError ? err.status : 500;
       res.status(status).json({ error: (err as Error).message });
     }
+  });
+
+  let lastTenderRefresh = {
+    at: new Date().toISOString(),
+    source: 'startup' as 'startup' | 'manual' | 'midnight_cron',
+    note: `Dataset ready (${WATER_DIVISION_TENDERS.length} PDF tender rows loaded).`,
+  };
+
+  const getNextMidnightIstIso = (): string => {
+    const now = new Date();
+    const candidate = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 18, 30, 0, 0)
+    );
+    if (candidate.getTime() <= now.getTime()) {
+      candidate.setUTCDate(candidate.getUTCDate() + 1);
+    }
+    return candidate.toISOString();
+  };
+
+  const buildTenderStatusPayload = () => {
+    let gemCount = 0;
+    let eprocureCount = 0;
+    let activeCount = 0;
+    let closingSoonCount = 0;
+
+    for (const item of WATER_DIVISION_TENDERS) {
+      if (item.sourceType === 'GeM Bid') gemCount += 1;
+      else eprocureCount += 1;
+      const days = buildDaysRemaining(item.closesDateIso);
+      if (days >= 0) {
+        activeCount += 1;
+        if (days <= 7) closingSoonCount += 1;
+      }
+    }
+
+    return {
+      lastRefresh: lastTenderRefresh,
+      nextScheduledIst: '12:00 AM IST daily',
+      nextScheduledUtcIso: getNextMidnightIstIso(),
+      cronExpression: '30 18 * * *',
+      totalCount: WATER_DIVISION_TENDERS.length,
+      gemCount,
+      eprocureCount,
+      activeCount,
+      closingSoonCount,
+      authMode: 'Safe Portal Launchpad (no stored portal passwords)',
+    };
+  };
+
+  app.get('/api/tenders/status', (_req, res) => {
+    res.json(buildTenderStatusPayload());
+  });
+
+  app.post('/api/tenders/refresh', async (req, res) => {
+    try {
+      const caller = await verifyGoogleToken(req);
+      lastTenderRefresh = {
+        at: new Date().toISOString(),
+        source: 'manual',
+        note: `Refreshed countdowns & status manually by ${caller.displayName || caller.email}.`,
+      };
+      res.json(buildTenderStatusPayload());
+    } catch (err) {
+      const status = err instanceof SheetsApiError ? err.status : 401;
+      res.status(status).json({ error: (err as Error).message });
+    }
+  });
+
+  app.get('/api/cron/tenders-refresh', (req, res) => {
+    const cronSecret = process.env.CRON_SECRET?.trim();
+    if (cronSecret) {
+      const authHeader = req.headers.authorization || '';
+      if (authHeader !== `Bearer ${cronSecret}`) {
+        res.status(401).json({ error: 'Unauthorized cron request.' });
+        return;
+      }
+    }
+    lastTenderRefresh = {
+      at: new Date().toISOString(),
+      source: 'midnight_cron',
+      note: 'Scheduled 12:00 AM IST daily refresh completed.',
+    };
+    res.json({ ok: true, ...buildTenderStatusPayload() });
   });
 
   return { app };

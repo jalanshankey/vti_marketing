@@ -151,6 +151,18 @@ export const api = {
   getEnvStatus(): Promise<EnvStatusResponse> {
     return apiFetch<EnvStatusResponse>('/api/admin/env');
   },
+
+  async getTenderStatus(): Promise<TenderStatusResponse> {
+    const res = await fetch('/api/tenders/status');
+    if (!res.ok) throw new Error('Failed to load tender refresh status');
+    return (await res.json()) as TenderStatusResponse;
+  },
+
+  refreshTenders(): Promise<TenderStatusResponse> {
+    return apiFetch<TenderStatusResponse>('/api/tenders/refresh', {
+      method: 'POST',
+    });
+  },
 };
 
 export interface EnvVariableInfo {
@@ -167,5 +179,22 @@ export interface EnvStatusResponse {
   runtime: 'vercel' | 'node';
   checkedAt: string;
   variables: EnvVariableInfo[];
+}
+
+export interface TenderStatusResponse {
+  lastRefresh: {
+    at: string;
+    source: 'startup' | 'manual' | 'midnight_cron';
+    note: string;
+  };
+  nextScheduledIst: string;
+  nextScheduledUtcIso: string;
+  cronExpression: string;
+  totalCount: number;
+  gemCount: number;
+  eprocureCount: number;
+  activeCount: number;
+  closingSoonCount: number;
+  authMode: string;
 }
 

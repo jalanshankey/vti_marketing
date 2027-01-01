@@ -44,7 +44,7 @@ const STATE_COORDS: Record<string, [number, number]> = {
   'West Bengal': [22.99, 87.85],
 };
 
-export const IndiaCoverageMap: React.FC = () => {
+export const IndiaCoverageMap: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { db, setRoute } = useMis();
   const mapElRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -213,9 +213,15 @@ export const IndiaCoverageMap: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-[#0B1D34]">
-            India Coverage Map &amp; Territory Register
-          </h1>
+          {embedded ? (
+            <h2 className="text-base font-bold text-[#0B1D34]">
+              India Coverage Map &amp; Territory Register
+            </h2>
+          ) : (
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0B1D34]">
+              India Coverage Map &amp; Territory Register
+            </h1>
+          )}
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             Inspect state-wise dealers, prospects, active projects, and planned field visits.
           </p>

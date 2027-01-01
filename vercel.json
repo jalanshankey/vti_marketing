@@ -13,5 +13,11 @@
     },
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/|__/|assets/|src/assets/|.*\\..*).*)", "destination": "/index.html" }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/tenders-refresh",
+      "schedule": "30 18 * * *"
+    }
   ]
 }
