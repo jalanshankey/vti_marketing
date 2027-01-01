@@ -46,6 +46,7 @@ const rawConfiguredAdminEmail = (process.env.VTI_ADMIN_EMAIL || '').trim().toLow
 const DEFAULT_ADMIN_EMAIL = isValidEmailAddress(rawConfiguredAdminEmail)
   ? rawConfiguredAdminEmail
   : FALLBACK_ADMIN_EMAIL;
+const DEFAULT_VIEWER_EMAILS = new Set(['valvetech2810@gmail.com']);
 
 interface PersistedConfig {
   spreadsheetId: string | null;
@@ -215,6 +216,9 @@ function resolveUserRole(
 
   if (users.length === 0) {
     return { role: 'Administrator', territories: 'Pan-India' };
+  }
+  if (!matched && norm && DEFAULT_VIEWER_EMAILS.has(norm)) {
+    return { role: 'Viewer', territories: 'Pan-India', displayName: 'Valve Tech Viewer' };
   }
   return { role: 'Viewer', territories: 'Assigned' };
 }

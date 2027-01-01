@@ -39,10 +39,38 @@ export const AdminView: React.FC = () => {
     importWorkbook,
     permissions,
     requestConfirm,
+    createRecord,
+    notify,
   } = useMis();
   const [activeTab, setActiveTab] = useState<AdminTab>('connection');
   const [sheetInput, setSheetInput] = useState(syncStatus.spreadsheetId || '');
   const [busy, setBusy] = useState(false);
+
+  const hasValvetechViewer = db.Users.some(
+    (u) => (u.email || '').trim().toLowerCase() === 'valvetech2810@gmail.com'
+  );
+
+  const handleAddDefaultViewer = async () => {
+    if (!permissions.canEditUsers || hasValvetechViewer || busy) return;
+    setBusy(true);
+    try {
+      const ok = await createRecord(
+        'Users',
+        {
+          email: 'valvetech2810@gmail.com',
+          displayName: 'Valve Tech Viewer',
+          role: 'Viewer',
+          territories: 'Pan-India',
+          active: 'Y',
+          notes: 'Default read-only Viewer account',
+        },
+        true
+      );
+      if (ok) notify('valvetech2810@gmail.com added to Users sheet as Viewer.', 'success');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const tabs: { id: AdminTab; label: string }[] = [
     { id: 'connection', label: 'Google Sheets' },
@@ -330,12 +358,32 @@ export const AdminView: React.FC = () => {
           recordLabel={(r) => `${r.displayName} (${r.role})`}
           searchKeys={(r) => [r.email, r.displayName, r.role, r.territories].join(' ')}
           topSlot={
-            <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600 grid grid-cols-1 sm:grid-cols-5 gap-3">
-              <div><strong className="text-[#0B1D34] block">Administrator</strong>Full CRUD, deletes, users &amp; sheet config</div>
-              <div><strong className="text-[#0B1D34] block">Management</strong>All dashboards, reports &amp; exports (read-only)</div>
-              <div><strong className="text-[#0B1D34] block">Sales Manager</strong>Create, edit &amp; export across territories</div>
-              <div><strong className="text-[#0B1D34] block">Sales Engineer</strong>Create, edit &amp; export assigned records</div>
-              <div><strong className="text-[#0B1D34] block">Viewer</strong>Read-only view access</div>
+            <div className="space-y-3">
+              {permissions.canEditUsers && !hasValvetechViewer && (
+                <div className="bg-[#FFFDF8] border border-[#E7CFA0] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="text-slate-700">
+                    <span className="font-mono font-semibold text-[#0B1D34]">
+                      valvetech2810@gmail.com
+                    </span>{' '}
+                    already has default <strong>Viewer</strong> access in the app, but is not yet listed in your live <code>Users</code> sheet tab.
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleAddDefaultViewer()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-secondary)] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    Add to Users Sheet
+                  </button>
+                </div>
+              )}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 text-xs text-slate-600 grid grid-cols-1 sm:grid-cols-5 gap-3">
+                <div><strong className="text-[#0B1D34] block">Administrator</strong>Full CRUD, deletes, users &amp; sheet config</div>
+                <div><strong className="text-[#0B1D34] block">Management</strong>All dashboards, reports &amp; exports (read-only)</div>
+                <div><strong className="text-[#0B1D34] block">Sales Manager</strong>Create, edit &amp; export across territories</div>
+                <div><strong className="text-[#0B1D34] block">Sales Engineer</strong>Create, edit &amp; export assigned records</div>
+                <div><strong className="text-[#0B1D34] block">Viewer</strong>Read-only view access</div>
+              </div>
             </div>
           }
           columns={[

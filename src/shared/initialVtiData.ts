@@ -347,6 +347,16 @@ export function buildInitialVtiDatabase(adminEmail: string, adminName: string): 
       notes: 'Initial MIS Administrator',
       ...audit,
     },
+    {
+      id: 'USR-0002',
+      email: 'valvetech2810@gmail.com',
+      displayName: 'Valve Tech Viewer',
+      role: 'Viewer',
+      territories: 'Pan-India',
+      active: 'Y',
+      notes: 'Default read-only Viewer account',
+      ...audit,
+    },
   ];
 
   const Bid_Results: BidResultRecord[] = WATER_DIVISION_TENDERS.map((item, i) => ({
